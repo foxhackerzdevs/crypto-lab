@@ -1257,7 +1257,8 @@ impl FactorDbStore {
             }
         }
 
-        let (dyk_n, dyk_fact) = DID_YOU_KNOW[(now_unix() as usize) % DID_YOU_KNOW.len()];
+        let (dyk_cat, dyk_n, dyk_fact) = DID_YOU_KNOW[(now_unix() as usize) % DID_YOU_KNOW.len()];
+        let dyk_cat_esc = html_escape(dyk_cat);
         let dyk_fact_esc = html_escape(dyk_fact);
         let dyk_link = format!("<a href=\"{}\">View record →</a>", html_escape(dyk_n));
 
@@ -1280,7 +1281,7 @@ impl FactorDbStore {
     <a class="pill" href="dashboard">Dashboard</a>
   </header>
   <section class="panel">
-    <h2>Did You Know?</h2>
+    <h2>Did You Know? <span class="badge">{dyk_cat_esc}</span></h2>
     <p>{dyk_fact_esc} {dyk_link}</p>
   </section>
   <section class="panel">
@@ -2045,6 +2046,14 @@ impl FactorDbStore {
                 }
             }
         }
+        if let Some((_, essay_title, essay_body)) =
+            RECORD_ESSAYS.iter().find(|(n, _, _)| *n == rec.n)
+        {
+            note_items.push_str(&format!("<h3>{}</h3>", html_escape(essay_title)));
+            for para in essay_body.split("\n\n") {
+                note_items.push_str(&format!("<p>{}</p>", html_escape(para)));
+            }
+        }
         let notes_panel = if note_items.is_empty() {
             String::new()
         } else {
@@ -2477,22 +2486,64 @@ struct CollectionDef {
     entries: &'static [(&'static str, &'static str, &'static str)],
 }
 
-const DID_YOU_KNOW: &[(&str, &str)] = &[
+const DID_YOU_KNOW: &[(&str, &str, &str)] = &[
     (
+        "Cryptography",
         "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541",
         "RSA-129 was factored in 1994 by ~1,600 volunteers over 8 months using MPQS, revealing \"The Magic Words are Squeamish Ossifrage\".",
     ),
     (
+        "Number Theory",
         "4294967297",
         "641 divides F5 = 2^32 + 1 — Leonhard Euler's 1732 counterexample to Pierre de Fermat's conjecture that all 2^(2^k) + 1 are prime.",
     ),
     (
+        "Factorisation",
+        "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139",
+        "The Quadratic Sieve factored RSA-100 in 1991 and remained the fastest general-purpose algorithm for numbers under ~110 digits before NFS.",
+    ),
+    (
+        "Primes",
+        "170141183460469231731687303715884105727",
+        "Mersenne primes 2^p - 1 correspond one-to-one with even perfect numbers 2^(p-1)(2^p - 1), a link known since Euclid and Euler.",
+    ),
+    (
+        "Historical Milestones",
         "147573952589676412927",
         "In 1903, Frank Nelson Cole factored M67 = 2^67 - 1 silently on a chalkboard by multiplying 193,707,721 by 761,838,257,287.",
     ),
     (
+        "Historical Milestones",
         "170141183460469231731687303715884105727",
         "M127 = 2^127 - 1, proved prime by Édouard Lucas in 1876, remained the largest known prime for 75 years until 1951.",
+    ),
+];
+
+const RECORD_ESSAYS: &[(&str, &str, &str)] = &[
+    (
+        "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541",
+        "RSA-129: The Distributed Internet Factorisation",
+        "Published by Ron Rivest, Adi Shamir, and Leonard Adleman in Martin Gardner's August 1977 Scientific American column, RSA-129 was a 129-digit semiprime challenge whose ciphertext was famously estimated at the time to require thousands of years to break.\n\nIn 1994, Derek Atkins, Michael Graff, Arjen Lenstra, and Paul Leyland coordinated roughly 1,600 volunteers across the early Internet running the Multiple Polynomial Quadratic Sieve (MPQS) over eight months. Factoring RSA-129 into its 64- and 65-digit prime factors decrypted the hidden message \"The Magic Words are Squeamish Ossifrage\" and proved that collaborative distributed computation could outpace static key-size assumptions.",
+    ),
+    (
+        "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139",
+        "RSA-100: Opening the RSA Factoring Challenge",
+        "RSA-100 was the smallest semiprime in the 1991 RSA Factoring Challenge, constructed as the product of two 50-digit primes to provide a realistic benchmark for general-purpose factoring engines.\n\nArjen Lenstra factored RSA-100 in April 1991 using the Multiple Polynomial Quadratic Sieve (MPQS). Its solution kicked off the modern progression from RSA-100 through RSA-110, RSA-120, and beyond, marking the transition from Quadratic Sieve dominance to the General Number Field Sieve.",
+    ),
+    (
+        "4294967297",
+        "F5 = 2^32 + 1: Euler's Counterexample",
+        "Pierre de Fermat noticed that F0 = 3, F1 = 5, F2 = 17, F3 = 257, and F4 = 65537 are all prime, and conjectured in 1640 that every number of the form F_k = 2^(2^k) + 1 is prime.\n\nNearly a century later in 1732, Leonhard Euler proved that F5 = 4,294,967,297 is divisible by 641 (leaving the prime cofactor 6,700,417) by using modular arithmetic constraints on prime divisors of Fermat numbers. No Fermat number above F4 has ever been proven prime.",
+    ),
+    (
+        "18446744073709551617",
+        "F6 = 2^64 + 1: Double-Exponential Growth",
+        "Because Fermat numbers grow as 2^(2^k) + 1, F6 jumps to 20 decimal digits—twice the digit length of F5—and F7 jumps to 39 digits.\n\nFortune Landry factored F6 in 1880 at age 82 into 274,177 × 67,280,421,310,721. Because its smaller factor is smooth-adjacent, F6 is a classic showcase for Pollard's p - 1 method and sits at the intersection of both the Fermat and Cunningham (2^64 + 1) collections.",
+    ),
+    (
+        "170141183460469231731687303715884105727",
+        "M127 = 2^127 - 1: The 75-Year Prime Record",
+        "M127 is the 12th Mersenne prime (2^127 - 1), a 39-digit number whose primality was proved by Édouard Lucas in 1876 using the sequence test that later evolved into the deterministic Lucas-Lehmer test.\n\nM127 stood as the largest known prime for 75 years—the longest reign in modern mathematical history—and remains the largest prime ever proved without electronic computers.",
     ),
 ];
 
@@ -2767,6 +2818,12 @@ mod tests {
         assert!(hl_html.contains("FactorDB Highlights"));
         assert!(hl_html.contains("Featured Discovery Stories"));
         assert!(hl_html.contains("Did You Know?"));
+        let f5_html = store.render_record_html("4294967297").unwrap();
+        assert!(f5_html.contains("F5 = 2^32 + 1"));
+        let m127_html = store
+            .render_record_html("170141183460469231731687303715884105727")
+            .unwrap();
+        assert!(m127_html.contains("The 75-Year Prime Record"));
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
     }
