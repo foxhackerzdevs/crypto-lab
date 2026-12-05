@@ -1257,6 +1257,10 @@ impl FactorDbStore {
             }
         }
 
+        let (dyk_n, dyk_fact) = DID_YOU_KNOW[(now_unix() as usize) % DID_YOU_KNOW.len()];
+        let dyk_fact_esc = html_escape(dyk_fact);
+        let dyk_link = format!("<a href=\"{}\">View record →</a>", html_escape(dyk_n));
+
         format!(
             r#"<!doctype html>
 <html lang="en">
@@ -1275,6 +1279,10 @@ impl FactorDbStore {
     </div>
     <a class="pill" href="dashboard">Dashboard</a>
   </header>
+  <section class="panel">
+    <h2>Did You Know?</h2>
+    <p>{dyk_fact_esc} {dyk_link}</p>
+  </section>
   <section class="panel">
     <h2>Records of Note</h2>
     <table>
@@ -1699,6 +1707,7 @@ impl FactorDbStore {
 
         let title = html_escape(col.title);
         let desc = html_escape(col.description);
+        let essay = html_escape(col.essay);
         let methods_html = if methods_used.is_empty() {
             "<span class=\"muted\">none recorded yet</span>".to_string()
         } else {
@@ -1730,6 +1739,10 @@ impl FactorDbStore {
     </div>
     <a class="pill" href="../../factordb">Index</a>
   </header>
+  <section class="panel">
+    <h2>About This Collection</h2>
+    <p>{essay}</p>
+  </section>
   <section class="stats-grid">
     <div class="card"><span class="label">Entries</span><strong>{total_entries}</strong></div>
     <div class="card"><span class="label">Stored</span><strong>{stored_count}</strong></div>
@@ -2460,14 +2473,35 @@ struct CollectionDef {
     slug: &'static str,
     title: &'static str,
     description: &'static str,
+    essay: &'static str,
     entries: &'static [(&'static str, &'static str, &'static str)],
 }
+
+const DID_YOU_KNOW: &[(&str, &str)] = &[
+    (
+        "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541",
+        "RSA-129 was factored in 1994 by ~1,600 volunteers over 8 months using MPQS, revealing \"The Magic Words are Squeamish Ossifrage\".",
+    ),
+    (
+        "4294967297",
+        "641 divides F5 = 2^32 + 1 — Leonhard Euler's 1732 counterexample to Pierre de Fermat's conjecture that all 2^(2^k) + 1 are prime.",
+    ),
+    (
+        "147573952589676412927",
+        "In 1903, Frank Nelson Cole factored M67 = 2^67 - 1 silently on a chalkboard by multiplying 193,707,721 by 761,838,257,287.",
+    ),
+    (
+        "170141183460469231731687303715884105727",
+        "M127 = 2^127 - 1, proved prime by Édouard Lucas in 1876, remained the largest known prime for 75 years until 1951.",
+    ),
+];
 
 const COLLECTIONS: &[CollectionDef] = &[
     CollectionDef {
         slug: "mersenne",
         title: "Mersenne Numbers (2^p - 1)",
         description: "Classic prime and composite Mersenne numbers",
+        essay: "Mersenne numbers have the form M_p = 2^p - 1. When M_p is prime, p itself must be prime (though the converse fails at M11 = 2047 = 23 * 89). Because of the Lucas-Lehmer test and their connection to even perfect numbers, Mersenne primes have repeatedly held the record for the largest known prime.",
         entries: &[
             ("M11", "2047", "23 * 89 (smallest composite M_p, p prime)"),
             ("M13", "8191", "Prime"),
@@ -2487,6 +2521,7 @@ const COLLECTIONS: &[CollectionDef] = &[
         slug: "rsa",
         title: "RSA Challenge & Educational Semiprimes",
         description: "Historic RSA Factoring Challenge numbers and lab test semiprimes",
+        essay: "The RSA Factoring Challenge published large semiprimes (products of two roughly equal-sized primes) to benchmark real-world integer factorization. From RSA-100 (1991) through RSA-129 (1994), these milestones chart the rise of the Quadratic Sieve and distributed collaborative computation.",
         entries: &[
             ("Lab-4d", "8051", "83 * 97 (Fermat demo)"),
             ("Lab-13d", "1000036000099", "1000003 * 1000033"),
@@ -2500,6 +2535,7 @@ const COLLECTIONS: &[CollectionDef] = &[
         slug: "fermat",
         title: "Fermat Numbers (2^(2^k) + 1)",
         description: "First eight Fermat numbers F0 through F7",
+        essay: "Fermat numbers F_k = 2^(2^k) + 1 were conjectured by Pierre de Fermat to all be prime. F0 through F4 are prime, but Euler proved F5 composite in 1732 by finding the factor 641, and no prime Fermat number above F4 = 65537 has ever been found.",
         entries: &[
             ("F0", "3", "Prime"),
             ("F1", "5", "Prime"),
@@ -2515,6 +2551,7 @@ const COLLECTIONS: &[CollectionDef] = &[
         slug: "cunningham",
         title: "Cunningham Project Selections",
         description: "Selected b^n +/- 1 and related algebraic composites",
+        essay: "The Cunningham Project tabulates prime factorizations of b^n +/- 1 for small bases b. Because algebraic identities split many entries partially while leaving large composite cofactors, Cunningham numbers naturally exercise every FactorDB status from P and PRP to CF and FF.",
         entries: &[
             ("2^32 - 1", "4294967295", "3 * 5 * 17 * 257 * 65537"),
             ("2^64 + 1", "18446744073709551617", "F6"),
@@ -2702,6 +2739,7 @@ mod tests {
         assert!(rsa_html.contains("RSA-110"));
         assert!(rsa_html.contains("RSA-120"));
         assert!(rsa_html.contains("RSA-129"));
+        assert!(rsa_html.contains("About This Collection"));
         assert!(store.render_collection_html("unknown").is_err());
 
         let rec_res = store.lookup("1000036000099").unwrap();
@@ -2728,6 +2766,7 @@ mod tests {
         let hl_html = store.render_highlights_html();
         assert!(hl_html.contains("FactorDB Highlights"));
         assert!(hl_html.contains("Featured Discovery Stories"));
+        assert!(hl_html.contains("Did You Know?"));
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
     }
