@@ -1622,123 +1622,166 @@ impl FactorDbStore {
     }
 
     pub fn render_learn_html(&self) -> String {
+        let stats = self.stats();
+        struct LessonDef<'a> {
+            title: &'a str,
+            body: &'a str,
+            exercise_cmd: &'a str,
+            exercise_hint: &'a str,
+            next_lesson: Option<(&'a str, &'a str)>,
+            topic_href: &'a str,
+            topic_lbl: &'a str,
+            col_href: &'a str,
+            col_lbl: &'a str,
+            examples: &'a [(&'a str, &'a str)],
+        }
         let lessons = [
-            (
-                "1. Semiprimes",
-                "A semiprime is a natural number equal to the product of two primes n = p * q. Balancing p and q to be large and roughly equal in size makes factoring n hard—forming the basis of RSA moduli.",
-                "topics/rsa",
-                "RSA Topic",
-                "collections/rsa",
-                "RSA Collection",
-                vec![
+            LessonDef {
+                title: "1. Semiprimes",
+                body: "A semiprime is a natural number equal to the product of two primes n = p * q. Balancing p and q to be large and roughly equal in size makes factoring n hard—forming the basis of RSA moduli.",
+                exercise_cmd: "foxmath lookup 8051 --tree",
+                exercise_hint: "Factor 8051 into two 2-digit primes and check which method discovered them.",
+                next_lesson: Some(("#step-2", "2. Prime Testing")),
+                topic_href: "topics/rsa",
+                topic_lbl: "RSA Topic",
+                col_href: "collections/rsa",
+                col_lbl: "RSA Collection",
+                examples: &[
+                    ("Lab-4d (8051)", "8051"),
                     ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
-                    ("Lab-13d", "1000036000099"),
                 ],
-            ),
-            (
-                "2. Prime Testing",
-                "Before attempting factorisation, primality tests distinguish proven primes (P, deterministic Miller-Rabin below 3.3e24), probable primes (PRP above 64 bits), and composites (C).",
-                "topics/mersenne",
-                "Mersenne & Lucas-Lehmer",
-                "highlights",
-                "Highlights",
-                vec![
+            },
+            LessonDef {
+                title: "2. Prime Testing",
+                body: "Before attempting factorisation, primality tests distinguish proven primes (P, deterministic Miller-Rabin below 3.3e24), probable primes (PRP above 64 bits), and composites (C).",
+                exercise_cmd: "foxmath lookup 9999999967",
+                exercise_hint: "Compare the status of 9999999967 (P) against 170141183460469231731687303715884105727 (PRP).",
+                next_lesson: Some(("#step-3", "3. Fermat Numbers")),
+                topic_href: "topics/mersenne",
+                topic_lbl: "Mersenne & Lucas-Lehmer",
+                col_href: "highlights",
+                col_lbl: "Highlights",
+                examples: &[
                     ("9999999967 (P)", "9999999967"),
                     ("M127 (PRP)", "170141183460469231731687303715884105727"),
                 ],
-            ),
-            (
-                "3. Fermat Numbers",
-                "Fermat numbers F_k = 2^(2^k) + 1 grow double-exponentially. F0 through F4 are prime, Euler factored F5 = 641 * 6700417 in 1732, and no prime Fermat number above F4 = 65537 is known.",
-                "topics/fermat",
-                "Fermat Topic",
-                "collections/fermat",
-                "Fermat Collection",
-                vec![
+            },
+            LessonDef {
+                title: "3. Fermat Numbers",
+                body: "Fermat numbers F_k = 2^(2^k) + 1 grow double-exponentially. F0 through F4 are prime, Euler factored F5 = 641 * 6700417 in 1732, and no prime Fermat number above F4 = 65537 is known.",
+                exercise_cmd: "foxmath lookup 4294967297 --tree",
+                exercise_hint: "Read the Historical Notes on F5 to see why Euler's modular divisor theorem ruled out primality.",
+                next_lesson: Some(("#step-4", "4. Mersenne Primes")),
+                topic_href: "topics/fermat",
+                topic_lbl: "Fermat Topic",
+                col_href: "collections/fermat",
+                col_lbl: "Fermat Collection",
+                examples: &[
                     ("F5 (2^32 + 1)", "4294967297"),
                     ("F6 (2^64 + 1)", "18446744073709551617"),
                 ],
-            ),
-            (
-                "4. Mersenne Primes",
-                "A Mersenne prime has the form M_p = 2^p - 1. Only prime exponents p can yield primes, and by the Euclid-Euler theorem every Mersenne prime corresponds to an even perfect number 2^(p-1)(2^p - 1).",
-                "topics/mersenne",
-                "Mersenne Topic",
-                "collections/mersenne",
-                "Mersenne Collection",
-                vec![
+            },
+            LessonDef {
+                title: "4. Mersenne Primes",
+                body: "A Mersenne prime has the form M_p = 2^p - 1. Only prime exponents p can yield primes, and by the Euclid-Euler theorem every Mersenne prime corresponds to an even perfect number 2^(p-1)(2^p - 1).",
+                exercise_cmd: "foxmath lookup 170141183460469231731687303715884105727",
+                exercise_hint: "Visit the Mersenne collection and compare composite M67 with prime M127.",
+                next_lesson: Some(("#step-5", "5. Pollard p - 1")),
+                topic_href: "topics/mersenne",
+                topic_lbl: "Mersenne Topic",
+                col_href: "collections/mersenne",
+                col_lbl: "Mersenne Collection",
+                examples: &[
                     ("M67 (Cole 1903)", "147573952589676412927"),
                     ("M127 (Lucas 1876)", "170141183460469231731687303715884105727"),
                 ],
-            ),
-            (
-                "5. Pollard p - 1",
-                "Pollard's p - 1 method detects prime factors p | n whenever p - 1 is B-smooth. Computing a^M mod n for M = lcm(1..B) yields a^M = 1 (mod p), so gcd(a^M - 1, n) exposes p. Lenstra's ECM generalizes this idea to random elliptic curves.",
-                "topics/pollard-p1",
-                "Pollard p - 1 Topic",
-                "collections/cunningham",
-                "Cunningham Collection",
-                vec![
+            },
+            LessonDef {
+                title: "5. Pollard p - 1",
+                body: "Pollard's p - 1 method detects prime factors p | n whenever p - 1 is B-smooth. Computing a^M mod n for M = lcm(1..B) yields a^M = 1 (mod p), so gcd(a^M - 1, n) exposes p. Lenstra's ECM generalizes this idea to random elliptic curves.",
+                exercise_cmd: "foxmath lookup 18446744073709551617 --tree",
+                exercise_hint: "Read the Record Story on F6 and identify the discovery method responsible for the factorisation.",
+                next_lesson: Some(("#step-6", "6. Quadratic Sieve")),
+                topic_href: "topics/pollard-p1",
+                topic_lbl: "Pollard p - 1 Topic",
+                col_href: "collections/cunningham",
+                col_lbl: "Cunningham Collection",
+                examples: &[
                     ("F6 (pm1)", "18446744073709551617"),
                     ("M29 (pm1)", "536870911"),
                 ],
-            ),
-            (
-                "6. Quadratic Sieve",
-                "The Quadratic Sieve (and MPQS) collects smooth values of (x + ceil(sqrt(n)))^2 - n over a factor base of small primes, then uses linear algebra mod 2 to build a congruence of squares X^2 = Y^2 (mod n).",
-                "topics/qs",
-                "Quadratic Sieve Topic",
-                "method/qs",
-                "QS Method Page",
-                vec![
+            },
+            LessonDef {
+                title: "6. Quadratic Sieve",
+                body: "The Quadratic Sieve (and MPQS) collects smooth values of (x + ceil(sqrt(n)))^2 - n over a factor base of small primes, then uses linear algebra mod 2 to build a congruence of squares X^2 = Y^2 (mod n).",
+                exercise_cmd: "foxmath lookup 1000000000001 --tree",
+                exercise_hint: "Check the Method Leaderboard Statistics on the QS topic page to see the largest factor found.",
+                next_lesson: Some(("#step-7", "7. RSA Challenge Numbers")),
+                topic_href: "topics/qs",
+                topic_lbl: "Quadratic Sieve Topic",
+                col_href: "method/qs",
+                col_lbl: "QS Method Page",
+                examples: &[
                     ("10^12 + 1", "1000000000001"),
                     ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
                 ],
-            ),
-            (
-                "7. RSA Challenge Numbers",
-                "Published from 1991 onward, the RSA Factoring Challenge benchmarked integer factorisation from 100 digits through 129 digits and beyond—driving MPQS, distributed Internet computation, and the General Number Field Sieve.",
-                "topics/rsa",
-                "RSA Topic",
-                "collections/rsa",
-                "RSA Collection",
-                vec![
+            },
+            LessonDef {
+                title: "7. RSA Challenge Numbers",
+                body: "Published from 1991 onward, the RSA Factoring Challenge benchmarked integer factorisation from 100 digits through 129 digits and beyond—driving MPQS, distributed Internet computation, and the General Number Field Sieve.",
+                exercise_cmd: "foxmath lookup 114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541 --tree",
+                exercise_hint: "Compare RSA-100 (qs) and RSA-129 (mpqs) and inspect their Discovery Timelines.",
+                next_lesson: None,
+                topic_href: "topics/rsa",
+                topic_lbl: "RSA Topic",
+                col_href: "collections/rsa",
+                col_lbl: "RSA Collection",
+                examples: &[
                     ("RSA-110", "35794234179725868774991807832568455403003778024228226193532908190484670252364677411513516111204504060317568667"),
                     ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
                 ],
-            ),
+            },
         ];
 
         let mut toc = String::new();
         let mut cards = String::new();
-        for (idx, (title, body, primary_href, primary_lbl, sec_href, sec_lbl, examples)) in
-            lessons.iter().enumerate()
-        {
+        for (idx, lesson) in lessons.iter().enumerate() {
             let step = idx + 1;
             toc.push_str(&format!(
                 "<a class=\"pill\" href=\"#step-{step}\">{}</a> ",
-                html_escape(title)
+                html_escape(lesson.title)
             ));
-            let ex_links: String = examples
+            let ex_links: String = lesson
+                .examples
                 .iter()
                 .map(|(lbl, n_str)| {
                     format!(
-                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        "<a class=\"pill\" href=\"{}\">Featured: {}</a>",
                         html_escape(n_str),
                         html_escape(lbl)
                     )
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
+            let next_link = match lesson.next_lesson {
+                Some((href, lbl)) => format!(
+                    "<a class=\"pill\" href=\"{}\">Next Lesson: {}</a>",
+                    html_escape(href),
+                    html_escape(lbl)
+                ),
+                None => "<a class=\"pill\" href=\"#where-next\">Where Next? ↓</a>".to_string(),
+            };
             cards.push_str(&format!(
-                "<section id=\"step-{step}\" class=\"panel\"><span class=\"muted\">Lesson {step} of {}</span><h2>{}</h2><p>{}</p><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{}\">{}</a><a class=\"pill\" href=\"{}\">{}</a>{ex_links}</div></section>",
+                "<section id=\"step-{step}\" class=\"panel\"><span class=\"muted\">Lesson {step} of {}</span><h2>{}</h2><p>{}</p><div style=\"border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.75rem;\"><strong>Try It Yourself</strong><pre class=\"tree\" style=\"margin:0.4rem 0;\">{}</pre><p class=\"muted\" style=\"margin:0.25rem 0 0.75rem;\">Hint: {}</p></div><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{}\">{}</a><a class=\"pill\" href=\"{}\">{}</a>{ex_links}{next_link}</div></section>",
                 lessons.len(),
-                html_escape(title),
-                html_escape(body),
-                html_escape(primary_href),
-                html_escape(primary_lbl),
-                html_escape(sec_href),
-                html_escape(sec_lbl),
+                html_escape(lesson.title),
+                html_escape(lesson.body),
+                html_escape(lesson.exercise_cmd),
+                html_escape(lesson.exercise_hint),
+                html_escape(lesson.topic_href),
+                html_escape(lesson.topic_lbl),
+                html_escape(lesson.col_href),
+                html_escape(lesson.col_lbl),
             ));
         }
         format!(
@@ -1760,14 +1803,40 @@ impl FactorDbStore {
     </div>
     <a class="pill" href="topics">All Topics</a>
   </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Lessons</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Collections</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Stored Records</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Path</span><strong>Beginner &rarr; Advanced</strong></div>
+  </section>
   <section class="panel">
     <h2>Curriculum</h2>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{toc}</div>
   </section>
   {cards}
+  <section id="where-next" class="panel">
+    <h2>Where Next?</h2>
+    <p class="muted">Continue exploring the FactorDB knowledge graph across analytics, collections, and featured historical records:</p>
+    <p><strong>Explore:</strong>
+      <a class="pill" href="highlights">Highlights</a>
+      <a class="pill" href="dashboard">Dashboard</a>
+      <a class="pill" href="collections">Collections</a>
+      <a class="pill" href="methods">Methods</a>
+      <a class="pill" href="topics">Topics</a>
+    </p>
+    <p><strong>Recommended Records:</strong>
+      <a class="pill" href="114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541">RSA-129</a>
+      <a class="pill" href="4294967297">F5</a>
+      <a class="pill" href="18446744073709551617">F6</a>
+      <a class="pill" href="170141183460469231731687303715884105727">M127</a>
+    </p>
+  </section>
 </main>
 </body>
-</html>"#
+</html>"#,
+            lessons.len(),
+            COLLECTIONS.len(),
+            stats.records
         )
     }
 
@@ -3297,6 +3366,8 @@ mod tests {
         assert!(learn_html.contains("1. Semiprimes"));
         assert!(learn_html.contains("7. RSA Challenge Numbers"));
         assert!(learn_html.contains("Lesson 1 of 7"));
+        assert!(learn_html.contains("Try It Yourself"));
+        assert!(learn_html.contains("Where Next?"));
         assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
