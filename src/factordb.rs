@@ -1216,6 +1216,47 @@ impl FactorDbStore {
             }
         }
 
+        let mut story_cards = String::new();
+        for (title, n_str, role_note) in [
+            ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541", "Largest FF record"),
+            ("F6 (2^64 + 1)", "18446744073709551617", "Classic Fermat / Cunningham factorisation"),
+            ("2^96 + 1", "79228162514264337593543950337", "Active CF entry with unresolved cofactor"),
+        ] {
+            if let Ok(res) = self.lookup(n_str) {
+                let st = status_label(res.record.status);
+                let n_esc = html_escape(&res.record.n);
+                let story = if res.record.events.is_empty() {
+                    format!("Status {st}")
+                } else {
+                    res.record
+                        .events
+                        .iter()
+                        .map(|ev| match ev {
+                            RecordEvent::Created { status, .. } => {
+                                format!("Created ({})", status_label(*status))
+                            }
+                            RecordEvent::FactorDiscovered { factor, method, .. } => {
+                                let f_short = if factor.len() > 20 {
+                                    format!("{}…{}", &factor[..8], &factor[factor.len() - 8..])
+                                } else {
+                                    factor.clone()
+                                };
+                                format!("{} found {}", html_escape(method), html_escape(&f_short))
+                            }
+                            RecordEvent::StatusChanged { from, to, .. } => {
+                                format!("{} → {}", status_label(*from), status_label(*to))
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" &rarr; ")
+                };
+                story_cards.push_str(&format!(
+                    "<p><strong><a href=\"{n_esc}\">{}</a></strong> <span class=\"badge badge-{st}\">{st}</span> <span class=\"muted\">({role_note})</span><br><span class=\"mono-wrap\">{story}</span></p>",
+                    html_escape(title)
+                ));
+            }
+        }
+
         format!(
             r#"<!doctype html>
 <html lang="en">
@@ -1254,6 +1295,10 @@ impl FactorDbStore {
       <thead><tr><th>Label</th><th>Size</th><th>Status</th><th>Collection</th></tr></thead>
       <tbody>{featured_rows}</tbody>
     </table>
+  </section>
+  <section class="panel">
+    <h2>Featured Discovery Stories</h2>
+    {story_cards}
   </section>
 </main>
 </body>
@@ -1608,8 +1653,29 @@ impl FactorDbStore {
             .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown collection"))?;
 
         let mut rows = String::new();
+        let total_entries = col.entries.len();
+        let mut stored_count = 0usize;
+        let mut ff_count = 0usize;
+        let mut largest_label = String::new();
+        let mut largest_digits = 0usize;
+        let mut methods_used: Vec<String> = Vec::new();
         for (label, n_str, note) in col.entries {
             let res = self.lookup(n_str)?;
+            if res.cached {
+                stored_count += 1;
+            }
+            if res.record.status == Status::FullyFactored {
+                ff_count += 1;
+            }
+            if res.record.digits > largest_digits {
+                largest_digits = res.record.digits;
+                largest_label = (*label).to_string();
+            }
+            for h in &res.record.history {
+                if !methods_used.contains(&h.method) {
+                    methods_used.push(h.method.clone());
+                }
+            }
             let st = status_label(res.record.status);
             let n_esc = html_escape(&res.record.n);
             let n_short = if res.record.n.len() > 36 {
@@ -1633,6 +1699,18 @@ impl FactorDbStore {
 
         let title = html_escape(col.title);
         let desc = html_escape(col.description);
+        let methods_html = if methods_used.is_empty() {
+            "<span class=\"muted\">none recorded yet</span>".to_string()
+        } else {
+            methods_used
+                .iter()
+                .map(|m| {
+                    let m_esc = html_escape(m);
+                    format!("<a href=\"../method/{m_esc}\"><code>{m_esc}</code></a>")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         Ok(format!(
             r#"<!doctype html>
 <html lang="en">
@@ -1652,7 +1730,14 @@ impl FactorDbStore {
     </div>
     <a class="pill" href="../../factordb">Index</a>
   </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Entries</span><strong>{total_entries}</strong></div>
+    <div class="card"><span class="label">Stored</span><strong>{stored_count}</strong></div>
+    <div class="card"><span class="label">Fully Factored</span><strong>{ff_count}</strong></div>
+    <div class="card"><span class="label">Largest</span><strong>{} ({largest_digits}d)</strong></div>
+  </section>
   <section class="panel">
+    <p><strong>Methods Used:</strong> {methods_html}</p>
     <table>
       <thead><tr><th>Label</th><th>Number</th><th>Digits</th><th>Status</th><th>Cached</th><th>Note</th></tr></thead>
       <tbody>{rows}</tbody>
@@ -1660,7 +1745,8 @@ impl FactorDbStore {
   </section>
 </main>
 </body>
-</html>"#
+</html>"#,
+            html_escape(&largest_label)
         ))
     }
 
@@ -1932,6 +2018,26 @@ impl FactorDbStore {
             )
         };
 
+        let mut note_items = String::new();
+        for col in COLLECTIONS {
+            for (label, n_str, note) in col.entries {
+                if *n_str == rec.n {
+                    note_items.push_str(&format!(
+                        "<p><strong>{}</strong> (<a href=\"collections/{}\">{}</a>): {}</p>",
+                        html_escape(label),
+                        html_escape(col.slug),
+                        html_escape(col.title),
+                        html_escape(note)
+                    ));
+                }
+            }
+        }
+        let notes_panel = if note_items.is_empty() {
+            String::new()
+        } else {
+            format!("<section class=\"panel\"><h2>Historical Notes</h2>{note_items}</section>")
+        };
+
         let story_steps: Vec<String> = rec
             .events
             .iter()
@@ -2004,6 +2110,7 @@ impl FactorDbStore {
       <tbody>{factor_rows}</tbody>
     </table>
   </section>
+  {notes_panel}
   {story_panel}
   <section class="panel">
     <h2>Discovery Timeline <a class="pill" style="float:right;font-weight:400" href="history/{n_esc}">Full Timeline →</a></h2>
@@ -2620,6 +2727,8 @@ mod tests {
         assert!(dash_html.contains("Recent FF Completions"));
         let hl_html = store.render_highlights_html();
         assert!(hl_html.contains("FactorDB Highlights"));
+        assert!(hl_html.contains("Featured Discovery Stories"));
         assert!(rec_html.contains("Record Story"));
+        assert!(rec_html.contains("Historical Notes"));
     }
 }
