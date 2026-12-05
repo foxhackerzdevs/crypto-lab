@@ -1622,65 +1622,123 @@ impl FactorDbStore {
     }
 
     pub fn render_learn_html(&self) -> String {
-        let mut cards = String::new();
-        for (q, body, topic_slug, col_slug, sample_label, sample_n) in [
+        let lessons = [
             (
-                "What is a semiprime?",
+                "1. Semiprimes",
                 "A semiprime is a natural number equal to the product of two primes n = p * q. Balancing p and q to be large and roughly equal in size makes factoring n hard—forming the basis of RSA moduli.",
-                "rsa",
-                "rsa",
-                "RSA-129",
-                "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541",
+                "topics/rsa",
+                "RSA Topic",
+                "collections/rsa",
+                "RSA Collection",
+                vec![
+                    ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
+                    ("Lab-13d", "1000036000099"),
+                ],
             ),
             (
-                "What is a Mersenne prime?",
-                "A Mersenne prime is a prime of the form M_p = 2^p - 1. Only prime exponents p can yield primes, and by the Euclid-Euler theorem each Mersenne prime generates an even perfect number 2^(p-1)(2^p - 1).",
-                "mersenne",
-                "mersenne",
-                "M127",
-                "170141183460469231731687303715884105727",
+                "2. Prime Testing",
+                "Before attempting factorisation, primality tests distinguish proven primes (P, deterministic Miller-Rabin below 3.3e24), probable primes (PRP above 64 bits), and composites (C).",
+                "topics/mersenne",
+                "Mersenne & Lucas-Lehmer",
+                "highlights",
+                "Highlights",
+                vec![
+                    ("9999999967 (P)", "9999999967"),
+                    ("M127 (PRP)", "170141183460469231731687303715884105727"),
+                ],
             ),
             (
-                "What is the Quadratic Sieve?",
+                "3. Fermat Numbers",
+                "Fermat numbers F_k = 2^(2^k) + 1 grow double-exponentially. F0 through F4 are prime, Euler factored F5 = 641 * 6700417 in 1732, and no prime Fermat number above F4 = 65537 is known.",
+                "topics/fermat",
+                "Fermat Topic",
+                "collections/fermat",
+                "Fermat Collection",
+                vec![
+                    ("F5 (2^32 + 1)", "4294967297"),
+                    ("F6 (2^64 + 1)", "18446744073709551617"),
+                ],
+            ),
+            (
+                "4. Mersenne Primes",
+                "A Mersenne prime has the form M_p = 2^p - 1. Only prime exponents p can yield primes, and by the Euclid-Euler theorem every Mersenne prime corresponds to an even perfect number 2^(p-1)(2^p - 1).",
+                "topics/mersenne",
+                "Mersenne Topic",
+                "collections/mersenne",
+                "Mersenne Collection",
+                vec![
+                    ("M67 (Cole 1903)", "147573952589676412927"),
+                    ("M127 (Lucas 1876)", "170141183460469231731687303715884105727"),
+                ],
+            ),
+            (
+                "5. Pollard p - 1",
+                "Pollard's p - 1 method detects prime factors p | n whenever p - 1 is B-smooth. Computing a^M mod n for M = lcm(1..B) yields a^M = 1 (mod p), so gcd(a^M - 1, n) exposes p. Lenstra's ECM generalizes this idea to random elliptic curves.",
+                "topics/pollard-p1",
+                "Pollard p - 1 Topic",
+                "collections/cunningham",
+                "Cunningham Collection",
+                vec![
+                    ("F6 (pm1)", "18446744073709551617"),
+                    ("M29 (pm1)", "536870911"),
+                ],
+            ),
+            (
+                "6. Quadratic Sieve",
                 "The Quadratic Sieve (and MPQS) collects smooth values of (x + ceil(sqrt(n)))^2 - n over a factor base of small primes, then uses linear algebra mod 2 to build a congruence of squares X^2 = Y^2 (mod n).",
-                "qs",
-                "rsa",
-                "RSA-100",
-                "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139",
+                "topics/qs",
+                "Quadratic Sieve Topic",
+                "method/qs",
+                "QS Method Page",
+                vec![
+                    ("10^12 + 1", "1000000000001"),
+                    ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
+                ],
             ),
             (
-                "What is Pollard's p - 1 method?",
-                "Pollard's p - 1 method detects prime factors p | n whenever p - 1 is B-smooth. Computing a^M mod n for M = lcm(1..B) yields a^M = 1 (mod p), so gcd(a^M - 1, n) exposes p.",
-                "pollard-p1",
-                "cunningham",
-                "F6 (2^64 + 1)",
-                "18446744073709551617",
+                "7. RSA Challenge Numbers",
+                "Published from 1991 onward, the RSA Factoring Challenge benchmarked integer factorisation from 100 digits through 129 digits and beyond—driving MPQS, distributed Internet computation, and the General Number Field Sieve.",
+                "topics/rsa",
+                "RSA Topic",
+                "collections/rsa",
+                "RSA Collection",
+                vec![
+                    ("RSA-110", "35794234179725868774991807832568455403003778024228226193532908190484670252364677411513516111204504060317568667"),
+                    ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
+                ],
             ),
-            (
-                "What is Lenstra's ECM?",
-                "The Elliptic Curve Method replaces the fixed group (Z/nZ)* with random elliptic curves E(Z/nZ). When #E(F_p) is smooth for some factor p | n, scalar multiplication fails modulo p and reveals p.",
-                "ecm",
-                "rsa",
-                "1000036000099",
-                "1000036000099",
-            ),
-            (
-                "Why are Fermat numbers interesting?",
-                "Fermat numbers F_k = 2^(2^k) + 1 grow double-exponentially. F0 through F4 are prime, Euler factored F5 in 1732, and no prime Fermat number above F4 = 65537 is known—making them classic targets for algebraic and special-purpose factoring.",
-                "fermat",
-                "fermat",
-                "F5 (2^32 + 1)",
-                "4294967297",
-            ),
-        ] {
+        ];
+
+        let mut toc = String::new();
+        let mut cards = String::new();
+        for (idx, (title, body, primary_href, primary_lbl, sec_href, sec_lbl, examples)) in
+            lessons.iter().enumerate()
+        {
+            let step = idx + 1;
+            toc.push_str(&format!(
+                "<a class=\"pill\" href=\"#step-{step}\">{}</a> ",
+                html_escape(title)
+            ));
+            let ex_links: String = examples
+                .iter()
+                .map(|(lbl, n_str)| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(n_str),
+                        html_escape(lbl)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
             cards.push_str(&format!(
-                "<section class=\"panel\"><h2>{}</h2><p>{}</p><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"topics/{}\">Topic Guide</a><a class=\"pill\" href=\"collections/{}\">Collection</a><a class=\"pill\" href=\"{}\">Example: {}</a></div></section>",
-                html_escape(q),
+                "<section id=\"step-{step}\" class=\"panel\"><span class=\"muted\">Lesson {step} of {}</span><h2>{}</h2><p>{}</p><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{}\">{}</a><a class=\"pill\" href=\"{}\">{}</a>{ex_links}</div></section>",
+                lessons.len(),
+                html_escape(title),
                 html_escape(body),
-                html_escape(topic_slug),
-                html_escape(col_slug),
-                html_escape(sample_n),
-                html_escape(sample_label),
+                html_escape(primary_href),
+                html_escape(primary_lbl),
+                html_escape(sec_href),
+                html_escape(sec_lbl),
             ));
         }
         format!(
@@ -1689,7 +1747,7 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Learn — FactorDB</title>
+<title>Learn Number Theory — FactorDB</title>
 <style>{FACTORDB_CSS}</style>
 </head>
 <body>
@@ -1697,11 +1755,15 @@ impl FactorDbStore {
   <header class="top">
     <div>
       <a class="muted" href="../factordb">← FactorDB Index</a>
-      <h1>Learn Computational Number Theory</h1>
-      <p class="muted">Core concepts linked directly to live FactorDB records, topics, and collections</p>
+      <h1>Learn Number Theory</h1>
+      <p class="muted">A 7-step guided path from semiprimes and primality testing to RSA-129</p>
     </div>
     <a class="pill" href="topics">All Topics</a>
   </header>
+  <section class="panel">
+    <h2>Curriculum</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{toc}</div>
+  </section>
   {cards}
 </main>
 </body>
@@ -3232,8 +3294,9 @@ mod tests {
         assert!(qs_topic.contains("Carl Pomerance"));
         assert!(qs_topic.contains("Featured Essays"));
         let learn_html = store.render_learn_html();
-        assert!(learn_html.contains("What is a semiprime?"));
-        assert!(learn_html.contains("What is Lenstra&#39;s ECM?"));
+        assert!(learn_html.contains("1. Semiprimes"));
+        assert!(learn_html.contains("7. RSA Challenge Numbers"));
+        assert!(learn_html.contains("Lesson 1 of 7"));
         assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
