@@ -55,8 +55,25 @@ pub struct NumberRecord {
 #[derive(Debug, Clone, Serialize)]
 pub struct LookupResponse {
     pub cached: bool,
+    pub omega: usize,
+    pub big_omega: u64,
+    pub factor_count: usize,
     #[serde(flatten)]
     pub record: NumberRecord,
+}
+
+impl LookupResponse {
+    pub fn from_record(cached: bool, record: NumberRecord) -> Self {
+        let omega = record.known_factors.len();
+        let big_omega = record.known_factors.iter().map(|f| f.exponent as u64).sum();
+        Self {
+            cached,
+            omega,
+            big_omega,
+            factor_count: omega,
+            record,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,6 +91,26 @@ pub struct HistoryResponse {
     pub n: String,
     pub status: Status,
     pub history: Vec<FactorDiscovery>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StatsResponse {
+    pub records: usize,
+    pub primes: usize,
+    pub probable_primes: usize,
+    pub composites: usize,
+    pub composite_factored: usize,
+    pub fully_factored: usize,
+    pub units: usize,
+    pub largest_digits: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RecentEntry {
+    pub n: String,
+    pub digits: usize,
+    pub status: Status,
+    pub updated_at: u64,
 }
 
 pub struct FactorDbStore {
@@ -375,15 +412,12 @@ impl FactorDbStore {
     pub fn lookup(&self, raw_n: &str) -> Result<LookupResponse, MathError> {
         let (n_str, val) = parse_positive_biguint(raw_n)?;
         if let Some(rec) = self.records.read().unwrap().get(&n_str).cloned() {
-            return Ok(LookupResponse {
-                cached: true,
-                record: rec,
-            });
+            return Ok(LookupResponse::from_record(true, rec));
         }
-        Ok(LookupResponse {
-            cached: false,
-            record: classify_initial(&n_str, &val),
-        })
+        Ok(LookupResponse::from_record(
+            false,
+            classify_initial(&n_str, &val),
+        ))
     }
 
     pub fn status(&self, raw_n: &str) -> Result<StatusResponse, MathError> {
@@ -405,6 +439,280 @@ impl FactorDbStore {
             status: res.record.status,
             history: res.record.history,
         })
+    }
+
+    pub fn stats(&self) -> StatsResponse {
+        let map = self.records.read().unwrap();
+        let mut resp = StatsResponse {
+            records: map.len(),
+            primes: 0,
+            probable_primes: 0,
+            composites: 0,
+            composite_factored: 0,
+            fully_factored: 0,
+            units: 0,
+            largest_digits: 0,
+        };
+        for rec in map.values() {
+            match rec.status {
+                Status::Unit => resp.units += 1,
+                Status::Prime => resp.primes += 1,
+                Status::ProbablePrime => resp.probable_primes += 1,
+                Status::Composite => resp.composites += 1,
+                Status::CompositeFactored => resp.composite_factored += 1,
+                Status::FullyFactored => resp.fully_factored += 1,
+            }
+            if rec.digits > resp.largest_digits {
+                resp.largest_digits = rec.digits;
+            }
+        }
+        resp
+    }
+
+    pub fn recent(&self, limit: usize) -> Vec<RecentEntry> {
+        let cap = limit.clamp(1, 100);
+        let map = self.records.read().unwrap();
+        let mut entries: Vec<RecentEntry> = map
+            .values()
+            .map(|rec| RecentEntry {
+                n: rec.n.clone(),
+                digits: rec.digits,
+                status: rec.status,
+                updated_at: rec.updated_at,
+            })
+            .collect();
+        entries.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.n.cmp(&b.n)));
+        entries.truncate(cap);
+        entries
+    }
+
+    pub fn render_index_html(&self) -> String {
+        let stats = self.stats();
+        let recent = self.recent(25);
+        let mut rows = String::new();
+        if recent.is_empty() {
+            rows.push_str(
+                "<tr><td colspan=\"4\" class=\"muted\">No stored records yet. Look up a number above or submit factors via the API.</td></tr>",
+            );
+        } else {
+            for entry in recent {
+                let n_esc = html_escape(&entry.n);
+                let n_short = if entry.n.len() > 48 {
+                    format!("{}…{}", &entry.n[..22], &entry.n[entry.n.len() - 18..])
+                } else {
+                    entry.n.clone()
+                };
+                let n_short_esc = html_escape(&n_short);
+                let st = status_label(entry.status);
+                let updated = format_utc_date(entry.updated_at);
+                rows.push_str(&format!(
+                    "<tr><td><a href=\"factordb/{n_esc}\">{n_short_esc}</a></td><td>{}</td><td><span class=\"badge badge-{st}\">{st}</span></td><td>{updated}</td></tr>",
+                    entry.digits
+                ));
+            }
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FactorDB — crypto-lab</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <h1>FactorDB</h1>
+      <p class="muted">Persistent arbitrary-precision factorization knowledge layer</p>
+    </div>
+    <a class="pill" href="v1/factordb/stats">JSON Stats</a>
+  </header>
+  <form class="lookup-form" onsubmit="var v=this.n.value.trim();if(v){{window.location=(window.location.pathname.endsWith('/factordb')?'factordb/':'')+encodeURIComponent(v);}}return false;">
+    <input name="n" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Enter positive integer n (up to 4096 digits)" required>
+    <button type="submit">Lookup</button>
+  </form>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Records</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Primes</span><strong>{}</strong></div>
+    <div class="card"><span class="label">PRP</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Composites</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Fully Factored</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Largest Digits</span><strong>{}</strong></div>
+  </section>
+  <section class="panel">
+    <h2>Recent Records <a class="pill" style="float:right;font-weight:400" href="factordb/recent">All Recent →</a></h2>
+    <table>
+      <thead><tr><th>Number</th><th>Digits</th><th>Status</th><th>Updated (UTC)</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#,
+            stats.records,
+            stats.primes,
+            stats.probable_primes,
+            stats.composites + stats.composite_factored,
+            stats.fully_factored,
+            stats.largest_digits
+        )
+    }
+
+    pub fn render_recent_html(&self, limit: usize) -> String {
+        let recent = self.recent(limit);
+        let mut rows = String::new();
+        if recent.is_empty() {
+            rows.push_str("<tr><td colspan=\"4\" class=\"muted\">No stored records yet.</td></tr>");
+        } else {
+            for entry in recent {
+                let n_esc = html_escape(&entry.n);
+                let n_short = if entry.n.len() > 48 {
+                    format!("{}…{}", &entry.n[..22], &entry.n[entry.n.len() - 18..])
+                } else {
+                    entry.n.clone()
+                };
+                let n_short_esc = html_escape(&n_short);
+                let st = status_label(entry.status);
+                let updated = format_utc_date(entry.updated_at);
+                rows.push_str(&format!(
+                    "<tr><td><a href=\"{n_esc}\">{n_short_esc}</a></td><td>{}</td><td><span class=\"badge badge-{st}\">{st}</span></td><td>{updated}</td></tr>",
+                    entry.digits
+                ));
+            }
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recent Discoveries — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Recent Discoveries</h1>
+    </div>
+    <a class="pill" href="../v1/factordb/recent?limit=50">JSON</a>
+  </header>
+  <section class="panel">
+    <table>
+      <thead><tr><th>Number</th><th>Digits</th><th>Status</th><th>Updated (UTC)</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_record_html(&self, raw_n: &str) -> Result<String, MathError> {
+        let res = self.lookup(raw_n)?;
+        let rec = &res.record;
+        let n_esc = html_escape(&rec.n);
+        let st = status_label(rec.status);
+        let tree = html_escape(&format_factor_tree(rec));
+
+        let mut factor_rows = String::new();
+        if rec.known_factors.is_empty() {
+            factor_rows.push_str(
+                "<tr><td colspan=\"3\" class=\"muted\">No factors recorded yet.</td></tr>",
+            );
+        } else {
+            for fp in &rec.known_factors {
+                let f_esc = html_escape(&fp.factor);
+                factor_rows.push_str(&format!(
+                    "<tr><td><a href=\"{f_esc}\">{f_esc}</a></td><td>{}</td><td>{}</td></tr>",
+                    fp.exponent,
+                    fp.factor.len()
+                ));
+            }
+        }
+
+        let remaining_html = match &rec.remaining {
+            Some(rem) => format!(
+                "<p><strong>Remaining cofactor ({} digits):</strong> <a href=\"{0}\">{0}</a></p>",
+                html_escape(rem)
+            ),
+            None => "<p class=\"muted\">No unresolved cofactor remaining.</p>".to_string(),
+        };
+
+        let mut history_rows = String::new();
+        if rec.history.is_empty() {
+            history_rows.push_str(
+                "<tr><td colspan=\"3\" class=\"muted\">No discovery events recorded yet.</td></tr>",
+            );
+        } else {
+            for h in &rec.history {
+                let ts_str = format_utc_date(h.timestamp);
+                history_rows.push_str(&format!(
+                    "<tr><td>{ts_str}</td><td><code>{}</code> discovered factor <strong>{}</strong></td></tr>",
+                    html_escape(&h.method),
+                    html_escape(&h.factor)
+                ));
+            }
+        }
+
+        Ok(format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{n_esc} — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1 class="mono-wrap">{n_esc}</h1>
+    </div>
+    <a class="pill" href="../v1/factordb/lookup?n={n_esc}">JSON</a>
+  </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Status</span><strong><span class="badge badge-{st}">{st}</span></strong></div>
+    <div class="card"><span class="label">Digits</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Distinct Factors (&omega;)</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Total Factors (&Omega;)</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Cached</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Updated (UTC)</span><strong>{}</strong></div>
+  </section>
+  <section class="panel">
+    <h2>Factor Tree</h2>
+    <pre class="tree">{tree}</pre>
+    {remaining_html}
+  </section>
+  <section class="panel">
+    <h2>Known Factors</h2>
+    <table>
+      <thead><tr><th>Factor</th><th>Exponent</th><th>Digits</th></tr></thead>
+      <tbody>{factor_rows}</tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>Provenance History</h2>
+    <table>
+      <thead><tr><th>Date (UTC)</th><th>Discovery Event</th></tr></thead>
+      <tbody>{history_rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#,
+            rec.digits,
+            res.omega,
+            res.big_omega,
+            if res.cached { "yes" } else { "no" },
+            format_utc_date(rec.updated_at)
+        ))
     }
 
     pub fn submit(
@@ -567,6 +875,111 @@ fn improve_biguint(record: &mut NumberRecord, rem: &BigUint, ts: u64) -> Result<
     Ok(())
 }
 
+fn format_utc_date(unix_secs: u64) -> String {
+    let days = (unix_secs / 86_400) as i64;
+    let secs_of_day = unix_secs % 86_400;
+    let hour = secs_of_day / 3_600;
+    let minute = (secs_of_day % 3_600) / 60;
+
+    // Howard Hinnant's civil-from-days algorithm (UTC)
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + if m <= 2 { 1 } else { 0 };
+
+    format!("{year:04}-{m:02}-{d:02} {hour:02}:{minute:02} UTC")
+}
+
+fn status_label(status: Status) -> &'static str {
+    match status {
+        Status::Unit => "U",
+        Status::Prime => "P",
+        Status::ProbablePrime => "PRP",
+        Status::Composite => "C",
+        Status::CompositeFactored => "CF",
+        Status::FullyFactored => "FF",
+    }
+}
+
+pub fn format_factor_tree(record: &NumberRecord) -> String {
+    let mut children: Vec<String> = record
+        .known_factors
+        .iter()
+        .map(|fp| {
+            if fp.exponent > 1 {
+                format!("{}^{}", fp.factor, fp.exponent)
+            } else {
+                fp.factor.clone()
+            }
+        })
+        .collect();
+    if let Some(ref rem) = record.remaining {
+        children.push(format!("{} (c{})", rem, rem.len()));
+    }
+    if children.is_empty() {
+        return record.n.clone();
+    }
+    let mut lines = vec![record.n.clone()];
+    let last_idx = children.len() - 1;
+    for (idx, child) in children.into_iter().enumerate() {
+        let branch = if idx == last_idx {
+            "└── "
+        } else {
+            "├── "
+        };
+        lines.push(format!("{branch}{child}"));
+    }
+    lines.join("\n")
+}
+
+fn html_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+const FACTORDB_CSS: &str = r#"
+:root { color-scheme: dark light; --bg: #0f1419; --panel: #171e26; --border: #283340; --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; }
+@media (prefers-color-scheme: light) { :root { --bg: #f6f8fa; --panel: #ffffff; --border: #d0d7de; --text: #1f2328; --muted: #656d76; --accent: #0969da; } }
+body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+.wrap { max-width: 920px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.5rem; }
+h1 { margin: 0.25rem 0; font-size: 1.75rem; }
+h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
+.mono-wrap { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+.muted { color: var(--muted); text-decoration: none; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.pill { padding: 0.4rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem; white-space: nowrap; }
+.lookup-form { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+.lookup-form input { flex: 1; padding: 0.65rem 0.85rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-family: ui-monospace, monospace; }
+.lookup-form button { padding: 0.65rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.card .label { font-size: 0.78rem; color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; overflow-x: auto; }
+.tree { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95rem; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+th { color: var(--muted); font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; font-size: 0.82rem; }
+.badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--border); }
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -648,5 +1061,49 @@ mod tests {
         assert_eq!(res.record.known_factors[0].factor, "59");
         assert_eq!(res.record.known_factors[1].factor, "101");
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn stats_and_recent_summarize_stored_records() {
+        let store = FactorDbStore::new(None, 100);
+        let empty = store.stats();
+        assert_eq!(empty.records, 0);
+        assert_eq!(empty.largest_digits, 0);
+        assert!(store.recent(10).is_empty());
+
+        store
+            .submit("1000036000099", &["1000003".to_string()], "ecm")
+            .unwrap();
+        store.submit("5959", &["59".to_string()], "fermat").unwrap();
+
+        let stats = store.stats();
+        assert_eq!(stats.records, 2);
+        assert_eq!(stats.fully_factored, 2);
+        assert_eq!(stats.largest_digits, 13);
+
+        let recent = store.recent(1);
+        assert_eq!(recent.len(), 1);
+    }
+
+    #[test]
+    fn lookup_metadata_and_factor_tree_render_cleanly() {
+        let store = FactorDbStore::new(None, 100);
+        store
+            .submit("1000036000099", &["1000003".to_string()], "ecm")
+            .unwrap();
+        let res = store.lookup("1000036000099").unwrap();
+        assert_eq!(res.omega, 2);
+        assert_eq!(res.big_omega, 2);
+        assert_eq!(res.factor_count, 2);
+
+        let tree = format_factor_tree(&res.record);
+        assert!(tree.contains("1000036000099"));
+        assert!(tree.contains("├── 1000003"));
+        assert!(tree.contains("└── 1000033"));
+
+        let html = store.render_record_html("1000036000099").unwrap();
+        assert!(html.contains("Factor Tree"));
+        assert!(html.contains("Provenance History"));
+        assert!(html.contains("ecm"));
     }
 }

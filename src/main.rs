@@ -5,10 +5,10 @@ mod math;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        DefaultBodyLimit, Json, Query,
+        DefaultBodyLimit, Json, Path, Query,
     },
     http::StatusCode,
-    response::{IntoResponse, Response},
+    response::{Html, IntoResponse, Response},
     routing::{get, post},
     Router,
 };
@@ -95,6 +95,11 @@ const ENDPOINTS: &[&str] = &[
     "GET /v1/factordb/lookup",
     "GET /v1/factordb/status",
     "GET /v1/factordb/history",
+    "GET /v1/factordb/stats",
+    "GET /v1/factordb/recent",
+    "GET /factordb",
+    "GET /factordb/recent",
+    "GET /factordb/:n",
     "POST /v1/factordb/submit",
     "POST /v1/factordb/improve",
 ];
@@ -1899,6 +1904,11 @@ struct FactorDbQuery {
 }
 
 #[derive(Deserialize)]
+struct FactorDbRecentQuery {
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
 struct FactorDbSubmitRequest {
     n: String,
     #[serde(default)]
@@ -1938,6 +1948,29 @@ async fn factordb_history(
     let n = q.n.unwrap_or_default();
     let res = factordb_store().history(&n)?;
     Ok(Json(serde_json::to_value(res).unwrap()))
+}
+
+async fn factordb_stats() -> Json<serde_json::Value> {
+    let res = factordb_store().stats();
+    Json(serde_json::to_value(res).unwrap())
+}
+
+async fn factordb_recent(Query(q): Query<FactorDbRecentQuery>) -> Json<serde_json::Value> {
+    let res = factordb_store().recent(q.limit.unwrap_or(20));
+    Json(serde_json::to_value(res).unwrap())
+}
+
+async fn factordb_index_page() -> Html<String> {
+    Html(factordb_store().render_index_html())
+}
+
+async fn factordb_recent_page() -> Html<String> {
+    Html(factordb_store().render_recent_html(50))
+}
+
+async fn factordb_record_page(Path(n): Path<String>) -> Result<Html<String>, ApiError> {
+    let html = factordb_store().render_record_html(&n)?;
+    Ok(Html(html))
 }
 
 async fn factordb_submit(
@@ -2064,6 +2097,11 @@ fn app() -> Router {
         .route("/v1/factordb/lookup", get(factordb_lookup))
         .route("/v1/factordb/status", get(factordb_status))
         .route("/v1/factordb/history", get(factordb_history))
+        .route("/v1/factordb/stats", get(factordb_stats))
+        .route("/v1/factordb/recent", get(factordb_recent))
+        .route("/factordb", get(factordb_index_page))
+        .route("/factordb/recent", get(factordb_recent_page))
+        .route("/factordb/:n", get(factordb_record_page))
         .route("/v1/factordb/submit", post(factordb_submit))
         .route("/v1/factordb/improve", post(factordb_improve))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
@@ -2154,7 +2192,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 75);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 80);
     }
 
     #[tokio::test]
@@ -2981,7 +3019,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 75);
+        assert_eq!(endpoints.len(), 80);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3415,5 +3453,54 @@ mod tests {
         .await;
         assert_eq!(st_imp, StatusCode::OK);
         assert_eq!(body_imp["status"], "FF");
+
+        // 6. Stats and recent endpoints summarize stored records
+        let (st_stats, body_stats) = json_response(
+            Request::get("/v1/factordb/stats")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st_stats, StatusCode::OK);
+        assert!(body_stats["records"].as_u64().unwrap() >= 2);
+        assert!(body_stats["fully_factored"].as_u64().unwrap() >= 2);
+
+        let (st_recent, body_recent) = json_response(
+            Request::get("/v1/factordb/recent?limit=5")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st_recent, StatusCode::OK);
+        let arr = body_recent.as_array().unwrap();
+        assert!(!arr.is_empty());
+        assert!(arr.len() <= 5);
+
+        // 7. HTML record pages render without auth
+        let idx_res = app()
+            .oneshot(Request::get("/factordb").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(idx_res.status(), StatusCode::OK);
+
+        let recent_page_res = app()
+            .oneshot(
+                Request::get("/factordb/recent")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(recent_page_res.status(), StatusCode::OK);
+
+        let rec_res = app()
+            .oneshot(
+                Request::get("/factordb/1000036000099")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(rec_res.status(), StatusCode::OK);
     }
 }
