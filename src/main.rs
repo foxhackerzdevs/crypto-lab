@@ -113,6 +113,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/collections/:slug",
     "GET /factordb/topics",
     "GET /factordb/topics/:slug",
+    "GET /factordb/learn",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -2045,6 +2046,10 @@ async fn factordb_topic_page(Path(slug): Path<String>) -> Result<Html<String>, A
     Ok(Html(html))
 }
 
+async fn factordb_learn_page() -> Html<String> {
+    Html(factordb_store().render_learn_html())
+}
+
 async fn factordb_history_page(Path(n): Path<String>) -> Result<Html<String>, ApiError> {
     let html = factordb_store().render_history_html(&n)?;
     Ok(Html(html))
@@ -2210,6 +2215,7 @@ fn app() -> Router {
         .route("/factordb/collections/:slug", get(factordb_collection_page))
         .route("/factordb/topics", get(factordb_topics_index_page))
         .route("/factordb/topics/:slug", get(factordb_topic_page))
+        .route("/factordb/learn", get(factordb_learn_page))
         .route("/factordb/method/:method", get(factordb_method_page))
         .route("/factordb/history/:n", get(factordb_history_page))
         .route("/factordb/:n", get(factordb_record_page))
@@ -2303,7 +2309,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 96);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 97);
     }
 
     #[tokio::test]
@@ -3130,7 +3136,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 96);
+        assert_eq!(endpoints.len(), 97);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3619,6 +3625,7 @@ mod tests {
             "/factordb/topics",
             "/factordb/topics/rsa",
             "/factordb/topics/qs",
+            "/factordb/learn",
             "/factordb/method/ecm",
             "/factordb/history/1000036000099",
             "/v1/factordb/methods",

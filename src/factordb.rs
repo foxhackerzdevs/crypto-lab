@@ -885,6 +885,7 @@ impl FactorDbStore {
       <a class="pill" href="factordb/methods">Methods</a>
       <a class="pill" href="factordb/collections">Collections</a>
       <a class="pill" href="factordb/topics">Topics</a>
+      <a class="pill" href="factordb/learn">Learn</a>
       <a class="pill" href="factordb/recent">Recent</a>
       <a class="pill" href="factordb/random">Random</a>
       <a class="pill" href="v1/factordb/stats">JSON Stats</a>
@@ -1620,6 +1621,94 @@ impl FactorDbStore {
         )
     }
 
+    pub fn render_learn_html(&self) -> String {
+        let mut cards = String::new();
+        for (q, body, topic_slug, col_slug, sample_label, sample_n) in [
+            (
+                "What is a semiprime?",
+                "A semiprime is a natural number equal to the product of two primes n = p * q. Balancing p and q to be large and roughly equal in size makes factoring n hard—forming the basis of RSA moduli.",
+                "rsa",
+                "rsa",
+                "RSA-129",
+                "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541",
+            ),
+            (
+                "What is a Mersenne prime?",
+                "A Mersenne prime is a prime of the form M_p = 2^p - 1. Only prime exponents p can yield primes, and by the Euclid-Euler theorem each Mersenne prime generates an even perfect number 2^(p-1)(2^p - 1).",
+                "mersenne",
+                "mersenne",
+                "M127",
+                "170141183460469231731687303715884105727",
+            ),
+            (
+                "What is the Quadratic Sieve?",
+                "The Quadratic Sieve (and MPQS) collects smooth values of (x + ceil(sqrt(n)))^2 - n over a factor base of small primes, then uses linear algebra mod 2 to build a congruence of squares X^2 = Y^2 (mod n).",
+                "qs",
+                "rsa",
+                "RSA-100",
+                "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139",
+            ),
+            (
+                "What is Pollard's p - 1 method?",
+                "Pollard's p - 1 method detects prime factors p | n whenever p - 1 is B-smooth. Computing a^M mod n for M = lcm(1..B) yields a^M = 1 (mod p), so gcd(a^M - 1, n) exposes p.",
+                "pollard-p1",
+                "cunningham",
+                "F6 (2^64 + 1)",
+                "18446744073709551617",
+            ),
+            (
+                "What is Lenstra's ECM?",
+                "The Elliptic Curve Method replaces the fixed group (Z/nZ)* with random elliptic curves E(Z/nZ). When #E(F_p) is smooth for some factor p | n, scalar multiplication fails modulo p and reveals p.",
+                "ecm",
+                "rsa",
+                "1000036000099",
+                "1000036000099",
+            ),
+            (
+                "Why are Fermat numbers interesting?",
+                "Fermat numbers F_k = 2^(2^k) + 1 grow double-exponentially. F0 through F4 are prime, Euler factored F5 in 1732, and no prime Fermat number above F4 = 65537 is known—making them classic targets for algebraic and special-purpose factoring.",
+                "fermat",
+                "fermat",
+                "F5 (2^32 + 1)",
+                "4294967297",
+            ),
+        ] {
+            cards.push_str(&format!(
+                "<section class=\"panel\"><h2>{}</h2><p>{}</p><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"topics/{}\">Topic Guide</a><a class=\"pill\" href=\"collections/{}\">Collection</a><a class=\"pill\" href=\"{}\">Example: {}</a></div></section>",
+                html_escape(q),
+                html_escape(body),
+                html_escape(topic_slug),
+                html_escape(col_slug),
+                html_escape(sample_n),
+                html_escape(sample_label),
+            ));
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Learn — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Learn Computational Number Theory</h1>
+      <p class="muted">Core concepts linked directly to live FactorDB records, topics, and collections</p>
+    </div>
+    <a class="pill" href="topics">All Topics</a>
+  </header>
+  {cards}
+</main>
+</body>
+</html>"#
+        )
+    }
+
     pub fn render_topics_index_html(&self) -> String {
         let mut cards = String::new();
         for t in TOPIC_DEFS {
@@ -1693,6 +1782,50 @@ impl FactorDbStore {
             }
         }
 
+        let mut method_stats_rows = String::new();
+        let all_methods = self.methods();
+        for m in topic.methods {
+            if let Some(ms) = all_methods
+                .iter()
+                .find(|x| x.method.eq_ignore_ascii_case(m))
+            {
+                let m_esc = html_escape(&ms.method);
+                method_stats_rows.push_str(&format!(
+                    "<tr><td><a href=\"../method/{m_esc}\"><code>{m_esc}</code></a></td><td>{}</td><td>{}</td><td>{}d</td><td>{}d</td></tr>",
+                    ms.factors_found,
+                    ms.ff_completions,
+                    ms.largest_factor_digits,
+                    ms.largest_record_digits
+                ));
+            }
+        }
+        let method_stats_panel = if method_stats_rows.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"panel\"><h2>Method Leaderboard Statistics</h2><table><thead><tr><th>Method</th><th>Factors</th><th>FF Completions</th><th>Largest Factor</th><th>Largest Record</th></tr></thead><tbody>{method_stats_rows}</tbody></table></section>"
+            )
+        };
+
+        let mut essay_links = Vec::new();
+        for (_, n_str) in topic.records {
+            if let Some((_, e_title, _)) = RECORD_ESSAYS.iter().find(|(n, _, _)| n == n_str) {
+                essay_links.push(format!(
+                    "<li><a href=\"../{}\">{}</a></li>",
+                    html_escape(n_str),
+                    html_escape(e_title)
+                ));
+            }
+        }
+        let essays_panel = if essay_links.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"panel\"><h2>Featured Essays</h2><ul>{}</ul></section>",
+                essay_links.join("")
+            )
+        };
+
         let title = html_escape(topic.title);
         let summary = html_escape(topic.summary);
         let overview = html_escape(topic.overview);
@@ -1737,6 +1870,8 @@ impl FactorDbStore {
       <tbody>{rec_rows}</tbody>
     </table>
   </section>
+  {method_stats_panel}
+  {essays_panel}
 </main>
 </body>
 </html>"#
@@ -3095,6 +3230,10 @@ mod tests {
         assert!(rsa_topic.contains("RSA-129"));
         let qs_topic = store.render_topic_html("qs").unwrap();
         assert!(qs_topic.contains("Carl Pomerance"));
+        assert!(qs_topic.contains("Featured Essays"));
+        let learn_html = store.render_learn_html();
+        assert!(learn_html.contains("What is a semiprime?"));
+        assert!(learn_html.contains("What is Lenstra&#39;s ECM?"));
         assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
