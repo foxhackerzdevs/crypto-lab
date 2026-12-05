@@ -218,8 +218,12 @@ fn apply_factor(
     let Some(rem_str) = record.remaining.clone() else {
         return Ok(false);
     };
-    let mut rem = BigUint::from_dec_str(&rem_str)
-        .map_err(|_| MathError(StatusCode::INTERNAL_SERVER_ERROR, "Corrupt remaining cofactor"))?;
+    let mut rem = BigUint::from_dec_str(&rem_str).map_err(|_| {
+        MathError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Corrupt remaining cofactor",
+        )
+    })?;
 
     if &rem < factor_val {
         return Err(MathError(
@@ -582,7 +586,9 @@ mod tests {
         assert_eq!(p.record.known_factors[0].factor, "9999999967");
 
         // 2^127 - 1 (39-digit Mersenne prime) -> PRP
-        let prp = store.lookup("170141183460469231731687303715884105727").unwrap();
+        let prp = store
+            .lookup("170141183460469231731687303715884105727")
+            .unwrap();
         assert_eq!(prp.record.status, Status::ProbablePrime);
 
         // 1000003 * 1000033 = 1000036000099 -> Composite
