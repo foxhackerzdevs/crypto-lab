@@ -884,6 +884,7 @@ impl FactorDbStore {
       <a class="pill" href="factordb/largest">Largest</a>
       <a class="pill" href="factordb/methods">Methods</a>
       <a class="pill" href="factordb/collections">Collections</a>
+      <a class="pill" href="factordb/topics">Topics</a>
       <a class="pill" href="factordb/recent">Recent</a>
       <a class="pill" href="factordb/random">Random</a>
       <a class="pill" href="v1/factordb/stats">JSON Stats</a>
@@ -1619,6 +1620,129 @@ impl FactorDbStore {
         )
     }
 
+    pub fn render_topics_index_html(&self) -> String {
+        let mut cards = String::new();
+        for t in TOPIC_DEFS {
+            let slug = html_escape(t.slug);
+            let title = html_escape(t.title);
+            let summary = html_escape(t.summary);
+            cards.push_str(&format!(
+                "<section class=\"panel\"><h2><a href=\"topics/{slug}\">{title}</a></h2><p class=\"muted\">{summary}</p></section>"
+            ));
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Topics — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Mathematical Concepts &amp; Topics</h1>
+    </div>
+    <a class="pill" href="collections">Collections</a>
+  </header>
+  {cards}
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_topic_html(&self, slug: &str) -> Result<String, MathError> {
+        let topic = TOPIC_DEFS
+            .iter()
+            .find(|t| t.slug.eq_ignore_ascii_case(slug.trim()))
+            .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown topic"))?;
+
+        let mut col_links = String::new();
+        for c_slug in topic.collections {
+            if let Some(col) = COLLECTIONS.iter().find(|c| c.slug == *c_slug) {
+                col_links.push_str(&format!(
+                    "<a class=\"pill\" href=\"../collections/{}\">{}</a> ",
+                    html_escape(col.slug),
+                    html_escape(col.title)
+                ));
+            }
+        }
+        let mut method_links = String::new();
+        for m in topic.methods {
+            let m_esc = html_escape(m);
+            method_links.push_str(&format!(
+                "<a class=\"pill\" href=\"../method/{m_esc}\"><code>{m_esc}</code></a> "
+            ));
+        }
+
+        let mut rec_rows = String::new();
+        for (label, n_str) in topic.records {
+            if let Ok(res) = self.lookup(n_str) {
+                let st = status_label(res.record.status);
+                let n_esc = html_escape(&res.record.n);
+                rec_rows.push_str(&format!(
+                    "<tr><td><strong>{}</strong></td><td><a href=\"../{n_esc}\">{}d</a></td><td><span class=\"badge badge-{st}\">{st}</span></td><td>{}</td></tr>",
+                    html_escape(label),
+                    res.record.digits,
+                    if res.cached { "stored" } else { "unstored" }
+                ));
+            }
+        }
+
+        let title = html_escape(topic.title);
+        let summary = html_escape(topic.summary);
+        let overview = html_escape(topic.overview);
+        let history = html_escape(topic.history);
+
+        Ok(format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title} — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../topics">← All Topics</a>
+      <h1>{title}</h1>
+      <p class="muted">{summary}</p>
+    </div>
+    <a class="pill" href="../../factordb">Index</a>
+  </header>
+  <section class="panel">
+    <h2>Overview</h2>
+    <p>{overview}</p>
+  </section>
+  <section class="panel">
+    <h2>Historical Context</h2>
+    <p>{history}</p>
+  </section>
+  <section class="panel">
+    <h2>Related Collections &amp; Methods</h2>
+    <p><strong>Collections:</strong> {col_links}</p>
+    <p><strong>Methods:</strong> {method_links}</p>
+  </section>
+  <section class="panel">
+    <h2>Related Records</h2>
+    <table>
+      <thead><tr><th>Label</th><th>Size</th><th>Status</th><th>State</th></tr></thead>
+      <tbody>{rec_rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#
+        ))
+    }
+
     pub fn render_collections_index_html(&self) -> String {
         let mut cards = String::new();
         for col in COLLECTIONS {
@@ -2022,6 +2146,31 @@ impl FactorDbStore {
             related_rows.push_str(&format!(
                 "<tr><th>Discovered By</th><td>{}</td></tr>",
                 method_links.join(", ")
+            ));
+        }
+        let mut topic_links: Vec<String> = Vec::new();
+        for t in TOPIC_DEFS {
+            let matches_col = t
+                .collections
+                .iter()
+                .any(|c| res.collections.iter().any(|rc| rc == c));
+            let matches_method = t
+                .methods
+                .iter()
+                .any(|m| rec.history.iter().any(|h| h.method.eq_ignore_ascii_case(m)));
+            let matches_rec = t.records.iter().any(|(_, n_str)| *n_str == rec.n);
+            if matches_col || matches_method || matches_rec {
+                topic_links.push(format!(
+                    "<a class=\"pill\" href=\"topics/{}\">{}</a>",
+                    html_escape(t.slug),
+                    html_escape(t.title)
+                ));
+            }
+        }
+        if !topic_links.is_empty() {
+            related_rows.push_str(&format!(
+                "<tr><th>Related Topics</th><td><div style=\"display:flex;gap:0.4rem;flex-wrap:wrap;\">{}</div></td></tr>",
+                topic_links.join(" ")
             ));
         }
         let related_panel = if related_rows.is_empty() {
@@ -2478,6 +2627,120 @@ fn render_timeline_rows(rec: &NumberRecord) -> String {
     rows
 }
 
+struct TopicDef {
+    slug: &'static str,
+    title: &'static str,
+    summary: &'static str,
+    overview: &'static str,
+    history: &'static str,
+    collections: &'static [&'static str],
+    methods: &'static [&'static str],
+    records: &'static [(&'static str, &'static str)],
+}
+
+const TOPIC_DEFS: &[TopicDef] = &[
+    TopicDef {
+        slug: "rsa",
+        title: "RSA Challenge Numbers & Semiprimes",
+        summary: "How products of two large primes anchor public-key cryptography and factoring benchmarks",
+        overview: "An RSA modulus n = p * q is easy to construct from two large primes p and q, yet recovering p and q from n alone is believed to be computationally infeasible once n is sufficiently large.",
+        history: "In 1991 RSA Laboratories published the RSA Factoring Challenge. From RSA-100 (1991) and RSA-110 (1992) through RSA-120 (1993) and RSA-129 (1994), these milestones drove decades of progress in Quadratic Sieve and Number Field Sieve engineering.",
+        collections: &["rsa"],
+        methods: &["qs", "mpqs"],
+        records: &[
+            ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
+            ("RSA-110", "35794234179725868774991807832568455403003778024228226193532908190484670252364677411513516111204504060317568667"),
+            ("RSA-120", "227010481295437363334259960947493668895875336466084780038173258247009162675779735389791151574049166747880487470296548479"),
+            ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
+        ],
+    },
+    TopicDef {
+        slug: "fermat",
+        title: "Fermat Numbers",
+        summary: "Double-exponential numbers F_k = 2^(2^k) + 1 and Euler's modular-divisor breakthrough",
+        overview: "Fermat numbers grow extraordinarily quickly: F0 = 3 through F4 = 65537 are prime, while F5 = 4,294,967,297 already splits as 641 * 6,700,417.",
+        history: "Pierre de Fermat conjectured in 1640 that all F_k are prime. Leonhard Euler disproved this in 1732 by showing any prime factor of F_k must have the form m * 2^(k+1) + 1, leading directly to 641 | F5.",
+        collections: &["fermat", "cunningham"],
+        methods: &["euler", "pm1", "cfrac"],
+        records: &[
+            ("F4", "65537"),
+            ("F5", "4294967297"),
+            ("F6", "18446744073709551617"),
+            ("F7", "340282366920938463463374607431768211457"),
+        ],
+    },
+    TopicDef {
+        slug: "mersenne",
+        title: "Mersenne Primes & Perfect Numbers",
+        summary: "Numbers of the form M_p = 2^p - 1, Lucas-Lehmer primality testing, and even perfect numbers",
+        overview: "By the Euclid-Euler theorem, every even perfect number has the form 2^(p-1)(2^p - 1) where 2^p - 1 is a Mersenne prime. Primality of M_p can be tested deterministically in O(p) modular squarings via Lucas-Lehmer.",
+        history: "From Euler's proof of M31 in 1772 and Lucas's 1876 proof of M127 to Cole's 1903 factorization of M67 = 193,707,721 * 761,838,257,287, Mersenne numbers sit at the heart of prime discovery.",
+        collections: &["mersenne"],
+        methods: &["cole", "pollard_rho", "pm1"],
+        records: &[
+            ("M31", "2147483647"),
+            ("M61", "2305843009213693951"),
+            ("M67", "147573952589676412927"),
+            ("M127", "170141183460469231731687303715884105727"),
+        ],
+    },
+    TopicDef {
+        slug: "cunningham",
+        title: "Cunningham Project",
+        summary: "Systematic factorizations of b^n +/- 1 across algebraic identities and partial cofactors",
+        overview: "Factoring b^n +/- 1 combines algebraic splittings (cyclotomic polynomials, Aurifeuillean identities) with general-purpose algorithms such as trial division, ECM, Pollard p - 1, and sieves.",
+        history: "Started by Allan Cunningham and Herbert Woodall in 1925, the Cunningham tables remain one of the longest-running collaborative tables in computational number theory.",
+        collections: &["cunningham", "fermat"],
+        methods: &["trial_division", "pm1", "qs"],
+        records: &[
+            ("2^32 - 1", "4294967295"),
+            ("2^64 + 1", "18446744073709551617"),
+            ("2^96 + 1", "79228162514264337593543950337"),
+            ("10^12 + 1", "1000000000001"),
+        ],
+    },
+    TopicDef {
+        slug: "qs",
+        title: "Quadratic Sieve & MPQS",
+        summary: "Kraitchik-Pomerance congruence of squares via smooth relations over a factor base",
+        overview: "The Quadratic Sieve searches for values Q(x) = (x + ceil(sqrt(n)))^2 - n that factor completely over a bound-B prime factor base, then combines exponent vectors via GF(2) Gaussian elimination to obtain X^2 = Y^2 (mod n).",
+        history: "Invented by Carl Pomerance in 1981 and enhanced into MPQS, it was the workhorse behind RSA-100 through RSA-129 before the General Number Field Sieve took over above ~110-120 digits.",
+        collections: &["rsa", "cunningham"],
+        methods: &["qs", "mpqs"],
+        records: &[
+            ("10^12 + 1", "1000000000001"),
+            ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
+            ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
+        ],
+    },
+    TopicDef {
+        slug: "ecm",
+        title: "Lenstra Elliptic Curve Method (ECM)",
+        summary: "Sub-exponential factorisation targeting small-to-medium prime factors using random curves",
+        overview: "ECM replaces the fixed multiplicative group (Z/nZ)* of Pollard's p - 1 with random elliptic curves E(Z/nZ). If #E(F_p) happens to be B1-smooth for some prime factor p | n, scalar multiplication hits the point at infinity mod p and reveals p via gcd.",
+        history: "Introduced by Hendrik Lenstra in 1985, ECM remains the fastest known method for finding medium-sized prime factors (20-70 digits) inside much larger composites.",
+        collections: &["rsa"],
+        methods: &["ecm"],
+        records: &[
+            ("Lab-13d", "1000036000099"),
+            ("CF-32d", "10000030000000000000000007000021"),
+        ],
+    },
+    TopicDef {
+        slug: "pollard-p1",
+        title: "Pollard's p - 1 Method",
+        summary: "Exploiting smooth group orders p - 1 via modular exponentiation a^M mod n",
+        overview: "If a prime factor p | n has B-smooth p - 1, then p - 1 divides M = lcm(1..B), so a^M = 1 (mod p) by Fermat's Little Theorem and gcd(a^M - 1, n) reveals p.",
+        history: "Published by John Pollard in 1974, it inspired Lenstra's ECM and remains remarkably effective on numbers like F6 and Cunningham entries with smooth p - 1.",
+        collections: &["fermat", "cunningham"],
+        methods: &["pm1"],
+        records: &[
+            ("M29", "536870911"),
+            ("F6", "18446744073709551617"),
+        ],
+    },
+];
+
 struct CollectionDef {
     slug: &'static str,
     title: &'static str,
@@ -2824,6 +3087,15 @@ mod tests {
             .render_record_html("170141183460469231731687303715884105727")
             .unwrap();
         assert!(m127_html.contains("The 75-Year Prime Record"));
+        assert!(m127_html.contains("Related Topics"));
+
+        let topics_idx = store.render_topics_index_html();
+        assert!(topics_idx.contains("Mathematical Concepts"));
+        let rsa_topic = store.render_topic_html("rsa").unwrap();
+        assert!(rsa_topic.contains("RSA-129"));
+        let qs_topic = store.render_topic_html("qs").unwrap();
+        assert!(qs_topic.contains("Carl Pomerance"));
+        assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
     }
