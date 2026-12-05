@@ -99,7 +99,9 @@ const ENDPOINTS: &[&str] = &[
     "GET /v1/factordb/recent",
     "GET /v1/factordb/methods",
     "GET /v1/factordb/completions",
+    "GET /v1/factordb/dashboard",
     "GET /factordb",
+    "GET /factordb/dashboard",
     "GET /factordb/recent",
     "GET /factordb/partially-factored",
     "GET /factordb/completions",
@@ -1981,6 +1983,11 @@ async fn factordb_completions(Query(q): Query<FactorDbRecentQuery>) -> Json<serd
     Json(serde_json::to_value(res).unwrap())
 }
 
+async fn factordb_dashboard() -> Json<serde_json::Value> {
+    let res = factordb_store().dashboard();
+    Json(serde_json::to_value(res).unwrap())
+}
+
 async fn factordb_index_page() -> Html<String> {
     Html(factordb_store().render_index_html())
 }
@@ -2007,6 +2014,10 @@ async fn factordb_methods_page() -> Html<String> {
 
 async fn factordb_completions_page() -> Html<String> {
     Html(factordb_store().render_completions_html(50))
+}
+
+async fn factordb_dashboard_page() -> Html<String> {
+    Html(factordb_store().render_dashboard_html())
 }
 
 async fn factordb_collections_index_page() -> Html<String> {
@@ -2163,7 +2174,9 @@ fn app() -> Router {
         .route("/v1/factordb/recent", get(factordb_recent))
         .route("/v1/factordb/methods", get(factordb_methods))
         .route("/v1/factordb/completions", get(factordb_completions))
+        .route("/v1/factordb/dashboard", get(factordb_dashboard))
         .route("/factordb", get(factordb_index_page))
+        .route("/factordb/dashboard", get(factordb_dashboard_page))
         .route("/factordb/recent", get(factordb_recent_page))
         .route(
             "/factordb/partially-factored",
@@ -2271,7 +2284,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 91);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 93);
     }
 
     #[tokio::test]
@@ -3098,7 +3111,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 91);
+        assert_eq!(endpoints.len(), 93);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3574,6 +3587,7 @@ mod tests {
 
         for path in [
             "/factordb/partially-factored",
+            "/factordb/dashboard",
             "/factordb/completions",
             "/factordb/largest",
             "/factordb/methods",
@@ -3586,6 +3600,7 @@ mod tests {
             "/factordb/history/1000036000099",
             "/v1/factordb/methods",
             "/v1/factordb/completions",
+            "/v1/factordb/dashboard",
         ] {
             let res = app()
                 .oneshot(Request::get(path).body(Body::empty()).unwrap())

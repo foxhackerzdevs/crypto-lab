@@ -79,6 +79,7 @@ pub struct LookupResponse {
     pub omega: usize,
     pub big_omega: u64,
     pub factor_count: usize,
+    pub collections: Vec<String>,
     #[serde(flatten)]
     pub record: NumberRecord,
 }
@@ -87,11 +88,17 @@ impl LookupResponse {
     pub fn from_record(cached: bool, record: NumberRecord) -> Self {
         let omega = record.known_factors.len();
         let big_omega = record.known_factors.iter().map(|f| f.exponent as u64).sum();
+        let collections = COLLECTIONS
+            .iter()
+            .filter(|col| col.entries.iter().any(|(_, n, _)| *n == record.n))
+            .map(|col| col.slug.to_string())
+            .collect();
         Self {
             cached,
             omega,
             big_omega,
             factor_count: omega,
+            collections,
             record,
         }
     }
@@ -135,6 +142,26 @@ pub struct CompletionEntry {
     pub known_factors: Vec<FactorPower>,
     pub methods: Vec<String>,
     pub completed_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DashboardRecordRef {
+    pub n: String,
+    pub digits: usize,
+    pub status: Status,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DashboardSummary {
+    pub stats: StatsResponse,
+    pub largest_record: Option<DashboardRecordRef>,
+    pub largest_prime: Option<DashboardRecordRef>,
+    pub largest_prp: Option<DashboardRecordRef>,
+    pub largest_ff: Option<DashboardRecordRef>,
+    pub largest_cf: Option<DashboardRecordRef>,
+    pub top_method: Option<MethodStats>,
+    pub top_ff_method: Option<MethodStats>,
+    pub newest_completion: Option<CompletionEntry>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -654,6 +681,45 @@ impl FactorDbStore {
         out
     }
 
+    pub fn dashboard(&self) -> DashboardSummary {
+        let stats = self.stats();
+        let methods = self.methods();
+        let top_method = methods.first().cloned();
+        let top_ff_method = methods
+            .iter()
+            .max_by(|a, b| {
+                a.ff_completions
+                    .cmp(&b.ff_completions)
+                    .then_with(|| a.factors_found.cmp(&b.factors_found))
+            })
+            .cloned();
+        let newest_completion = self.completions(1).into_iter().next();
+
+        let map = self.records.read().unwrap();
+        let pick_largest = |pred: fn(Status) -> bool| -> Option<DashboardRecordRef> {
+            map.values()
+                .filter(|r| pred(r.status))
+                .max_by(|a, b| a.digits.cmp(&b.digits).then_with(|| a.n.cmp(&b.n)))
+                .map(|r| DashboardRecordRef {
+                    n: r.n.clone(),
+                    digits: r.digits,
+                    status: r.status,
+                })
+        };
+
+        DashboardSummary {
+            stats,
+            largest_record: pick_largest(|_| true),
+            largest_prime: pick_largest(|s| s == Status::Prime),
+            largest_prp: pick_largest(|s| s == Status::ProbablePrime),
+            largest_ff: pick_largest(|s| s == Status::FullyFactored),
+            largest_cf: pick_largest(|s| s == Status::CompositeFactored),
+            top_method,
+            top_ff_method,
+            newest_completion,
+        }
+    }
+
     pub fn stats(&self) -> StatsResponse {
         let map = self.records.read().unwrap();
         let mut resp = StatsResponse {
@@ -741,6 +807,7 @@ impl FactorDbStore {
       <p class="muted">Persistent arbitrary-precision factorization knowledge layer</p>
     </div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <a class="pill" href="factordb/dashboard">Dashboard</a>
       <a class="pill" href="factordb/partially-factored">Partially Factored</a>
       <a class="pill" href="factordb/completions">Completions</a>
       <a class="pill" href="factordb/largest">Largest</a>
@@ -989,6 +1056,130 @@ impl FactorDbStore {
         )
     }
 
+    pub fn render_dashboard_html(&self) -> String {
+        let d = self.dashboard();
+        let fmt_ref = |opt: Option<DashboardRecordRef>| -> String {
+            match opt {
+                Some(r) => {
+                    let n_esc = html_escape(&r.n);
+                    let n_short = if r.n.len() > 28 {
+                        format!("{}…{}", &r.n[..12], &r.n[r.n.len() - 10..])
+                    } else {
+                        r.n.clone()
+                    };
+                    let st = status_label(r.status);
+                    format!(
+                        "<a href=\"{n_esc}\">{}</a> <span class=\"muted\">({}d, <span class=\"badge badge-{st}\">{st}</span>)</span>",
+                        html_escape(&n_short),
+                        r.digits
+                    )
+                }
+                None => "<span class=\"muted\">none</span>".to_string(),
+            }
+        };
+        let top_method_html = match d.top_method {
+            Some(m) => {
+                let m_esc = html_escape(&m.method);
+                format!(
+                    "<a href=\"method/{m_esc}\"><code>{m_esc}</code></a> ({} factors)",
+                    m.factors_found
+                )
+            }
+            None => "<span class=\"muted\">none</span>".to_string(),
+        };
+        let top_ff_html = match d.top_ff_method {
+            Some(m) => {
+                let m_esc = html_escape(&m.method);
+                format!(
+                    "<a href=\"method/{m_esc}\"><code>{m_esc}</code></a> ({} completions)",
+                    m.ff_completions
+                )
+            }
+            None => "<span class=\"muted\">none</span>".to_string(),
+        };
+        let newest_html = match d.newest_completion {
+            Some(c) => {
+                let n_esc = html_escape(&c.n);
+                let n_short = if c.n.len() > 28 {
+                    format!("{}…{}", &c.n[..12], &c.n[c.n.len() - 10..])
+                } else {
+                    c.n.clone()
+                };
+                format!(
+                    "<a href=\"{n_esc}\">{}</a> ({}d, {})",
+                    html_escape(&n_short),
+                    c.digits,
+                    format_utc_date(c.completed_at)
+                )
+            }
+            None => "<span class=\"muted\">none</span>".to_string(),
+        };
+
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>FactorDB Dashboard</h1>
+    </div>
+    <a class="pill" href="../v1/factordb/dashboard">JSON</a>
+  </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Total Records</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Primes</span><strong>{}</strong></div>
+    <div class="card"><span class="label">PRP</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Partially Factored</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Fully Factored</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Largest Digits</span><strong>{}</strong></div>
+  </section>
+  <section class="panel">
+    <h2>Global Records</h2>
+    <table>
+      <tbody>
+        <tr><th>Largest Record</th><td>{}</td></tr>
+        <tr><th>Largest Prime (P)</th><td>{}</td></tr>
+        <tr><th>Largest Probable Prime (PRP)</th><td>{}</td></tr>
+        <tr><th>Largest Fully Factored (FF)</th><td>{}</td></tr>
+        <tr><th>Largest Partially Factored (CF)</th><td>{}</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>Highlights</h2>
+    <table>
+      <tbody>
+        <tr><th>Most Successful Method</th><td>{top_method_html}</td></tr>
+        <tr><th>Most FF Completions</th><td>{top_ff_html}</td></tr>
+        <tr><th>Newest Completion</th><td>{newest_html}</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#,
+            d.stats.records,
+            d.stats.primes,
+            d.stats.probable_primes,
+            d.stats.composite_factored,
+            d.stats.fully_factored,
+            d.stats.largest_digits,
+            fmt_ref(d.largest_record),
+            fmt_ref(d.largest_prime),
+            fmt_ref(d.largest_prp),
+            fmt_ref(d.largest_ff),
+            fmt_ref(d.largest_cf),
+        )
+    }
+
     pub fn render_completions_html(&self, limit: usize) -> String {
         let items = self.completions(limit);
         let total_completions = items.len();
@@ -1004,7 +1195,15 @@ impl FactorDbStore {
                 "<section class=\"panel\"><p class=\"muted\">No completed factorizations recorded yet.</p></section>",
             );
         } else {
+            let mut current_month = String::new();
             for item in items {
+                let month = format_utc_month(item.completed_at);
+                if month != current_month {
+                    cards.push_str(&format!(
+                        "<h2 style=\"margin:1.25rem 0 0.6rem;\">{month}</h2>"
+                    ));
+                    current_month = month;
+                }
                 let n_esc = html_escape(&item.n);
                 let transition = match item.from_status {
                     Some(from) => {
@@ -1355,6 +1554,93 @@ impl FactorDbStore {
 
         let history_rows = render_timeline_rows(rec);
 
+        let mut badges_html = String::new();
+        for slug in &res.collections {
+            let s_esc = html_escape(slug);
+            badges_html.push_str(&format!(
+                "<a class=\"pill\" href=\"collections/{s_esc}\">{s_esc}</a> "
+            ));
+        }
+        let badges_block = if badges_html.is_empty() {
+            String::new()
+        } else {
+            format!("<div style=\"display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.5rem;\">{badges_html}</div>")
+        };
+
+        let mut related_rows = String::new();
+        for col in COLLECTIONS {
+            if col.entries.iter().any(|(_, n, _)| *n == rec.n) {
+                let peers: Vec<String> = col
+                    .entries
+                    .iter()
+                    .filter(|(_, n, _)| *n != rec.n)
+                    .take(4)
+                    .map(|(lbl, n, _)| {
+                        format!("<a href=\"{}\">{}</a>", html_escape(n), html_escape(lbl))
+                    })
+                    .collect();
+                if !peers.is_empty() {
+                    related_rows.push_str(&format!(
+                        "<tr><th>{}</th><td>{}</td></tr>",
+                        html_escape(col.title),
+                        peers.join(", ")
+                    ));
+                }
+            }
+        }
+        let similar: Vec<String> = {
+            let map = self.records.read().unwrap();
+            let mut sims: Vec<&NumberRecord> = map
+                .values()
+                .filter(|other| other.n != rec.n && other.digits.abs_diff(rec.digits) <= 5)
+                .collect();
+            sims.sort_by(|a, b| {
+                a.digits
+                    .abs_diff(rec.digits)
+                    .cmp(&b.digits.abs_diff(rec.digits))
+                    .then_with(|| a.n.cmp(&b.n))
+            });
+            sims.into_iter()
+                .take(4)
+                .map(|other| {
+                    let st_o = status_label(other.status);
+                    format!(
+                        "<a href=\"{}\">{}d ({})</a>",
+                        html_escape(&other.n),
+                        other.digits,
+                        st_o
+                    )
+                })
+                .collect()
+        };
+        if !similar.is_empty() {
+            related_rows.push_str(&format!(
+                "<tr><th>Similar Size</th><td>{}</td></tr>",
+                similar.join(", ")
+            ));
+        }
+        let mut method_links: Vec<String> = Vec::new();
+        for h in &rec.history {
+            let m_esc = html_escape(&h.method);
+            let link = format!("<a href=\"method/{m_esc}\"><code>{m_esc}</code></a>");
+            if !method_links.contains(&link) {
+                method_links.push(link);
+            }
+        }
+        if !method_links.is_empty() {
+            related_rows.push_str(&format!(
+                "<tr><th>Discovered By</th><td>{}</td></tr>",
+                method_links.join(", ")
+            ));
+        }
+        let related_panel = if related_rows.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"panel\"><h2>Related Records</h2><table><tbody>{related_rows}</tbody></table></section>"
+            )
+        };
+
         Ok(format!(
             r#"<!doctype html>
 <html lang="en">
@@ -1370,6 +1656,7 @@ impl FactorDbStore {
     <div>
       <a class="muted" href="../factordb">← FactorDB Index</a>
       <h1 class="mono-wrap">{n_esc}</h1>
+      {badges_block}
     </div>
     <a class="pill" href="../v1/factordb/lookup?n={n_esc}">JSON</a>
   </header>
@@ -1400,6 +1687,7 @@ impl FactorDbStore {
       <tbody>{history_rows}</tbody>
     </table>
   </section>
+  {related_panel}
 </main>
 </body>
 </html>"#,
@@ -1569,6 +1857,11 @@ fn improve_biguint(record: &mut NumberRecord, rem: &BigUint, ts: u64) -> Result<
         improve_i64(record, cur_i64, "auto", ts)?;
     }
     Ok(())
+}
+
+fn format_utc_month(unix_secs: u64) -> String {
+    let date = format_utc_date(unix_secs);
+    date.chars().take(7).collect()
 }
 
 fn format_utc_date(unix_secs: u64) -> String {
@@ -1972,5 +2265,20 @@ mod tests {
         let rsa_html = store.render_collection_html("rsa").unwrap();
         assert!(rsa_html.contains("RSA-100"));
         assert!(store.render_collection_html("unknown").is_err());
+
+        let rec_res = store.lookup("1000036000099").unwrap();
+        assert_eq!(rec_res.collections, vec!["rsa".to_string()]);
+        let rec_html = store.render_record_html("1000036000099").unwrap();
+        assert!(rec_html.contains("Related Records"));
+        assert!(rec_html.contains("collections/rsa"));
+
+        let dash = store.dashboard();
+        assert_eq!(dash.stats.records, 1);
+        assert_eq!(
+            dash.largest_ff.as_ref().map(|r| r.n.as_str()),
+            Some("1000036000099")
+        );
+        let dash_html = store.render_dashboard_html();
+        assert!(dash_html.contains("FactorDB Dashboard"));
     }
 }
