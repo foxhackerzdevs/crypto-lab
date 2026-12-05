@@ -175,6 +175,7 @@ pub struct DashboardSummary {
     pub largest_cf: Option<DashboardRecordRef>,
     pub top_method: Option<MethodStats>,
     pub top_ff_method: Option<MethodStats>,
+    pub method_leaders: Vec<MethodStats>,
     pub newest_completion: Option<CompletionEntry>,
 }
 
@@ -707,6 +708,7 @@ impl FactorDbStore {
                     .then_with(|| a.factors_found.cmp(&b.factors_found))
             })
             .cloned();
+        let method_leaders: Vec<MethodStats> = methods.into_iter().take(5).collect();
         let all_completions = self.completions(100);
         let newest_completion = all_completions.first().cloned();
         let recent_completions: Vec<CompletionEntry> =
@@ -783,6 +785,7 @@ impl FactorDbStore {
             largest_cf: pick_largest(|s| s == Status::CompositeFactored),
             top_method,
             top_ff_method,
+            method_leaders,
             newest_completion,
         }
     }
@@ -1223,6 +1226,20 @@ impl FactorDbStore {
                 ));
             }
         }
+        let mut method_leader_rows = String::new();
+        if d.method_leaders.is_empty() {
+            method_leader_rows.push_str(
+                "<tr><td colspan=\"4\" class=\"muted\">No methods recorded yet.</td></tr>",
+            );
+        } else {
+            for m in &d.method_leaders {
+                let m_esc = html_escape(&m.method);
+                method_leader_rows.push_str(&format!(
+                    "<tr><td><a href=\"method/{m_esc}\"><code>{m_esc}</code></a></td><td>{}</td><td>{}</td><td>{}d</td></tr>",
+                    m.factors_found, m.ff_completions, m.largest_factor_digits
+                ));
+            }
+        }
 
         format!(
             r#"<!doctype html>
@@ -1280,6 +1297,13 @@ impl FactorDbStore {
         <tr><th>Most FF Completions</th><td>{top_ff_html}</td></tr>
         <tr><th>Newest Completion</th><td>{newest_html}</td></tr>
       </tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>Method Leaders <a class="pill" style="float:right;font-weight:400" href="methods">Full Leaderboard →</a></h2>
+    <table>
+      <thead><tr><th>Method</th><th>Factors</th><th>FF Completions</th><th>Largest Factor</th></tr></thead>
+      <tbody>{method_leader_rows}</tbody>
     </table>
   </section>
   <section class="panel">
@@ -2187,6 +2211,8 @@ const COLLECTIONS: &[CollectionDef] = &[
             ("Lab-4d", "8051", "83 * 97 (Fermat demo)"),
             ("Lab-13d", "1000036000099", "1000003 * 1000033"),
             ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139", "100-digit RSA Challenge semiprime (factored 1991)"),
+            ("RSA-110", "35794234179725868774991807832568455403003778024228226193532908190484670252364677411513516111204504060317568667", "110-digit RSA Challenge semiprime (factored 1992)"),
+            ("RSA-120", "227010481295437363334259960947493668895875336466084780038173258247009162675779735389791151574049166747880487470296548479", "120-digit RSA Challenge semiprime (factored 1993)"),
         ],
     },
     CollectionDef {
@@ -2392,6 +2418,8 @@ mod tests {
         assert!(mersenne_html.contains("M127"));
         let rsa_html = store.render_collection_html("rsa").unwrap();
         assert!(rsa_html.contains("RSA-100"));
+        assert!(rsa_html.contains("RSA-110"));
+        assert!(rsa_html.contains("RSA-120"));
         assert!(store.render_collection_html("unknown").is_err());
 
         let rec_res = store.lookup("1000036000099").unwrap();
@@ -2413,6 +2441,7 @@ mod tests {
         let dash_html = store.render_dashboard_html();
         assert!(dash_html.contains("FactorDB Dashboard"));
         assert!(dash_html.contains("Growth This Month"));
+        assert!(dash_html.contains("Method Leaders"));
         assert!(dash_html.contains("Recent FF Completions"));
     }
 }
