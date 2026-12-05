@@ -97,12 +97,15 @@ const ENDPOINTS: &[&str] = &[
     "GET /v1/factordb/history",
     "GET /v1/factordb/stats",
     "GET /v1/factordb/recent",
+    "GET /v1/factordb/methods",
     "GET /factordb",
     "GET /factordb/recent",
     "GET /factordb/partially-factored",
     "GET /factordb/largest",
     "GET /factordb/random",
+    "GET /factordb/methods",
     "GET /factordb/method/:method",
+    "GET /factordb/history/:n",
     "GET /factordb/:n",
     "POST /v1/factordb/submit",
     "POST /v1/factordb/improve",
@@ -1964,6 +1967,11 @@ async fn factordb_recent(Query(q): Query<FactorDbRecentQuery>) -> Json<serde_jso
     Json(serde_json::to_value(res).unwrap())
 }
 
+async fn factordb_methods() -> Json<serde_json::Value> {
+    let res = factordb_store().methods();
+    Json(serde_json::to_value(res).unwrap())
+}
+
 async fn factordb_index_page() -> Html<String> {
     Html(factordb_store().render_index_html())
 }
@@ -1982,6 +1990,15 @@ async fn factordb_largest_page() -> Html<String> {
 
 async fn factordb_method_page(Path(method): Path<String>) -> Html<String> {
     Html(factordb_store().render_method_html(&method))
+}
+
+async fn factordb_methods_page() -> Html<String> {
+    Html(factordb_store().render_methods_html())
+}
+
+async fn factordb_history_page(Path(n): Path<String>) -> Result<Html<String>, ApiError> {
+    let html = factordb_store().render_history_html(&n)?;
+    Ok(Html(html))
 }
 
 async fn factordb_random_page() -> Response {
@@ -2122,6 +2139,7 @@ fn app() -> Router {
         .route("/v1/factordb/history", get(factordb_history))
         .route("/v1/factordb/stats", get(factordb_stats))
         .route("/v1/factordb/recent", get(factordb_recent))
+        .route("/v1/factordb/methods", get(factordb_methods))
         .route("/factordb", get(factordb_index_page))
         .route("/factordb/recent", get(factordb_recent_page))
         .route(
@@ -2130,7 +2148,9 @@ fn app() -> Router {
         )
         .route("/factordb/largest", get(factordb_largest_page))
         .route("/factordb/random", get(factordb_random_page))
+        .route("/factordb/methods", get(factordb_methods_page))
         .route("/factordb/method/:method", get(factordb_method_page))
+        .route("/factordb/history/:n", get(factordb_history_page))
         .route("/factordb/:n", get(factordb_record_page))
         .route("/v1/factordb/submit", post(factordb_submit))
         .route("/v1/factordb/improve", post(factordb_improve))
@@ -2222,7 +2242,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 84);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 87);
     }
 
     #[tokio::test]
@@ -3049,7 +3069,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 84);
+        assert_eq!(endpoints.len(), 87);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3526,7 +3546,10 @@ mod tests {
         for path in [
             "/factordb/partially-factored",
             "/factordb/largest",
+            "/factordb/methods",
             "/factordb/method/ecm",
+            "/factordb/history/1000036000099",
+            "/v1/factordb/methods",
         ] {
             let res = app()
                 .oneshot(Request::get(path).body(Body::empty()).unwrap())

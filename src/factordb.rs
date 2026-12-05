@@ -42,6 +42,25 @@ pub struct FactorDiscovery {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RecordEvent {
+    Created {
+        status: Status,
+        timestamp: u64,
+    },
+    FactorDiscovered {
+        factor: String,
+        method: String,
+        timestamp: u64,
+    },
+    StatusChanged {
+        from: Status,
+        to: Status,
+        timestamp: u64,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NumberRecord {
     pub n: String,
     pub digits: usize,
@@ -49,6 +68,8 @@ pub struct NumberRecord {
     pub known_factors: Vec<FactorPower>,
     pub remaining: Option<String>,
     pub history: Vec<FactorDiscovery>,
+    #[serde(default)]
+    pub events: Vec<RecordEvent>,
     pub updated_at: u64,
 }
 
@@ -91,6 +112,15 @@ pub struct HistoryResponse {
     pub n: String,
     pub status: Status,
     pub history: Vec<FactorDiscovery>,
+    pub events: Vec<RecordEvent>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MethodStats {
+    pub method: String,
+    pub factors_found: usize,
+    pub records_touched: usize,
+    pub largest_factor_digits: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,6 +198,10 @@ fn classify_initial(n_str: &str, val: &BigUint) -> NumberRecord {
             known_factors: Vec::new(),
             remaining: None,
             history: Vec::new(),
+            events: vec![RecordEvent::Created {
+                status: Status::Unit,
+                timestamp: ts,
+            }],
             updated_at: ts,
         };
     }
@@ -183,6 +217,10 @@ fn classify_initial(n_str: &str, val: &BigUint) -> NumberRecord {
             }],
             remaining: None,
             history: Vec::new(),
+            events: vec![RecordEvent::Created {
+                status: Status::Prime,
+                timestamp: ts,
+            }],
             updated_at: ts,
         },
         None => NumberRecord {
@@ -195,6 +233,10 @@ fn classify_initial(n_str: &str, val: &BigUint) -> NumberRecord {
             }],
             remaining: None,
             history: Vec::new(),
+            events: vec![RecordEvent::Created {
+                status: Status::ProbablePrime,
+                timestamp: ts,
+            }],
             updated_at: ts,
         },
         Some(false) => NumberRecord {
@@ -204,6 +246,10 @@ fn classify_initial(n_str: &str, val: &BigUint) -> NumberRecord {
             known_factors: Vec::new(),
             remaining: Some(n_str.to_string()),
             history: Vec::new(),
+            events: vec![RecordEvent::Created {
+                status: Status::Composite,
+                timestamp: ts,
+            }],
             updated_at: ts,
         },
     }
@@ -225,12 +271,23 @@ fn add_factor_power(factors: &mut Vec<FactorPower>, factor_str: &str, exp: u32) 
     });
 }
 
-fn record_discovery(history: &mut Vec<FactorDiscovery>, factor_str: &str, method: &str, ts: u64) {
+fn record_discovery(
+    history: &mut Vec<FactorDiscovery>,
+    events: &mut Vec<RecordEvent>,
+    factor_str: &str,
+    method: &str,
+    ts: u64,
+) {
     if !history
         .iter()
         .any(|d| d.factor == factor_str && d.method == method)
     {
         history.push(FactorDiscovery {
+            factor: factor_str.to_string(),
+            method: method.to_string(),
+            timestamp: ts,
+        });
+        events.push(RecordEvent::FactorDiscovered {
             factor: factor_str.to_string(),
             method: method.to_string(),
             timestamp: ts,
@@ -292,15 +349,27 @@ fn apply_factor(
             for pf in prime_parts {
                 let p_str = pf.prime.to_string();
                 add_factor_power(&mut record.known_factors, &p_str, pf.power * count);
-                record_discovery(&mut record.history, &p_str, method, ts);
+                record_discovery(&mut record.history, &mut record.events, &p_str, method, ts);
             }
         } else {
             add_factor_power(&mut record.known_factors, &factor_str, count);
-            record_discovery(&mut record.history, &factor_str, method, ts);
+            record_discovery(
+                &mut record.history,
+                &mut record.events,
+                &factor_str,
+                method,
+                ts,
+            );
         }
     } else {
         add_factor_power(&mut record.known_factors, &factor_str, count);
-        record_discovery(&mut record.history, &factor_str, method, ts);
+        record_discovery(
+            &mut record.history,
+            &mut record.events,
+            &factor_str,
+            method,
+            ts,
+        );
     }
 
     finalize_remaining(record, rem, method, ts);
@@ -308,6 +377,7 @@ fn apply_factor(
 }
 
 fn finalize_remaining(record: &mut NumberRecord, rem: BigUint, method: &str, ts: u64) {
+    let prev_status = record.status;
     record.updated_at = ts;
     if rem.is_one() {
         record.remaining = None;
@@ -317,6 +387,13 @@ fn finalize_remaining(record: &mut NumberRecord, rem: BigUint, method: &str, ts:
         } else {
             Status::FullyFactored
         };
+        if record.status != prev_status {
+            record.events.push(RecordEvent::StatusChanged {
+                from: prev_status,
+                to: record.status,
+                timestamp: ts,
+            });
+        }
         return;
     }
 
@@ -324,14 +401,26 @@ fn finalize_remaining(record: &mut NumberRecord, rem: BigUint, method: &str, ts:
     match rem.classify_primality() {
         Some(true) => {
             add_factor_power(&mut record.known_factors, &rem_str, 1);
-            record_discovery(&mut record.history, &rem_str, method, ts);
+            record_discovery(
+                &mut record.history,
+                &mut record.events,
+                &rem_str,
+                method,
+                ts,
+            );
             record.remaining = None;
             record.status = Status::FullyFactored;
         }
         None => {
             // Probable prime cofactor > 63 bits
             add_factor_power(&mut record.known_factors, &rem_str, 1);
-            record_discovery(&mut record.history, &rem_str, method, ts);
+            record_discovery(
+                &mut record.history,
+                &mut record.events,
+                &rem_str,
+                method,
+                ts,
+            );
             record.remaining = None;
             record.status = Status::FullyFactored;
         }
@@ -343,6 +432,13 @@ fn finalize_remaining(record: &mut NumberRecord, rem: BigUint, method: &str, ts:
                 Status::CompositeFactored
             };
         }
+    }
+    if record.status != prev_status {
+        record.events.push(RecordEvent::StatusChanged {
+            from: prev_status,
+            to: record.status,
+            timestamp: ts,
+        });
     }
 }
 
@@ -438,7 +534,44 @@ impl FactorDbStore {
             n: res.record.n,
             status: res.record.status,
             history: res.record.history,
+            events: res.record.events,
         })
+    }
+
+    pub fn methods(&self) -> Vec<MethodStats> {
+        let map = self.records.read().unwrap();
+        let mut by_method: HashMap<String, (usize, std::collections::HashSet<String>, usize)> =
+            HashMap::new();
+        for rec in map.values() {
+            for h in &rec.history {
+                let entry = by_method
+                    .entry(h.method.clone())
+                    .or_insert_with(|| (0, std::collections::HashSet::new(), 0));
+                entry.0 += 1;
+                entry.1.insert(rec.n.clone());
+                if h.factor.len() > entry.2 {
+                    entry.2 = h.factor.len();
+                }
+            }
+        }
+        let mut out: Vec<MethodStats> = by_method
+            .into_iter()
+            .map(
+                |(method, (factors_found, recs, largest_factor_digits))| MethodStats {
+                    method,
+                    factors_found,
+                    records_touched: recs.len(),
+                    largest_factor_digits,
+                },
+            )
+            .collect();
+        out.sort_by(|a, b| {
+            b.factors_found
+                .cmp(&a.factors_found)
+                .then_with(|| b.largest_factor_digits.cmp(&a.largest_factor_digits))
+                .then_with(|| a.method.cmp(&b.method))
+        });
+        out
     }
 
     pub fn stats(&self) -> StatsResponse {
@@ -530,6 +663,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
       <a class="pill" href="factordb/partially-factored">Partially Factored</a>
       <a class="pill" href="factordb/largest">Largest</a>
+      <a class="pill" href="factordb/methods">Methods</a>
       <a class="pill" href="factordb/recent">Recent</a>
       <a class="pill" href="factordb/random">Random</a>
       <a class="pill" href="v1/factordb/stats">JSON Stats</a>
@@ -764,6 +898,88 @@ impl FactorDbStore {
         )
     }
 
+    pub fn render_methods_html(&self) -> String {
+        let stats = self.methods();
+        let mut rows = String::new();
+        if stats.is_empty() {
+            rows.push_str(
+                "<tr><td colspan=\"4\" class=\"muted\">No discovery methods recorded yet.</td></tr>",
+            );
+        } else {
+            for m in stats {
+                let m_esc = html_escape(&m.method);
+                rows.push_str(&format!(
+                    "<tr><td><a href=\"method/{m_esc}\"><code>{m_esc}</code></a></td><td>{}</td><td>{}</td><td>{}d</td></tr>",
+                    m.factors_found, m.records_touched, m.largest_factor_digits
+                ));
+            }
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Method Leaderboard — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Method Leaderboard</h1>
+    </div>
+    <a class="pill" href="../v1/factordb/methods">JSON</a>
+  </header>
+  <section class="panel">
+    <table>
+      <thead><tr><th>Method</th><th>Factors Found</th><th>Records</th><th>Largest Factor</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_history_html(&self, raw_n: &str) -> Result<String, MathError> {
+        let res = self.lookup(raw_n)?;
+        let rec = &res.record;
+        let n_esc = html_escape(&rec.n);
+        let st = status_label(rec.status);
+        let rows = render_timeline_rows(rec);
+        Ok(format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>History: {n_esc} — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../{n_esc}">← Record {n_esc}</a>
+      <h1 class="mono-wrap">Timeline <span class="badge badge-{st}">{st}</span></h1>
+    </div>
+    <a class="pill" href="../../v1/factordb/history?n={n_esc}">JSON</a>
+  </header>
+  <section class="panel">
+    <table>
+      <thead><tr><th>Date (UTC)</th><th>Event</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#
+        ))
+    }
+
     pub fn render_recent_html(&self, limit: usize) -> String {
         let recent = self.recent(limit);
         let mut rows = String::new();
@@ -847,21 +1063,7 @@ impl FactorDbStore {
             None => "<p class=\"muted\">No unresolved cofactor remaining.</p>".to_string(),
         };
 
-        let mut history_rows = String::new();
-        if rec.history.is_empty() {
-            history_rows.push_str(
-                "<tr><td colspan=\"3\" class=\"muted\">No discovery events recorded yet.</td></tr>",
-            );
-        } else {
-            for h in &rec.history {
-                let ts_str = format_utc_date(h.timestamp);
-                history_rows.push_str(&format!(
-                    "<tr><td>{ts_str}</td><td><code>{}</code> discovered factor <strong>{}</strong></td></tr>",
-                    html_escape(&h.method),
-                    html_escape(&h.factor)
-                ));
-            }
-        }
+        let history_rows = render_timeline_rows(rec);
 
         Ok(format!(
             r#"<!doctype html>
@@ -902,9 +1104,9 @@ impl FactorDbStore {
     </table>
   </section>
   <section class="panel">
-    <h2>Provenance History</h2>
+    <h2>Discovery Timeline <a class="pill" style="float:right;font-weight:400" href="history/{n_esc}">Full Timeline →</a></h2>
     <table>
-      <thead><tr><th>Date (UTC)</th><th>Discovery Event</th></tr></thead>
+      <thead><tr><th>Date (UTC)</th><th>Event</th></tr></thead>
       <tbody>{history_rows}</tbody>
     </table>
   </section>
@@ -1184,6 +1386,61 @@ th { color: var(--muted); font-family: ui-sans-serif, system-ui, sans-serif; fon
 .badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--border); }
 "#;
 
+fn render_timeline_rows(rec: &NumberRecord) -> String {
+    let mut rows = String::new();
+    if !rec.events.is_empty() {
+        for ev in &rec.events {
+            match ev {
+                RecordEvent::Created { status, timestamp } => {
+                    let st = status_label(*status);
+                    rows.push_str(&format!(
+                        "<tr><td>{}</td><td>Record created (<span class=\"badge badge-{st}\">{st}</span>)</td></tr>",
+                        format_utc_date(*timestamp)
+                    ));
+                }
+                RecordEvent::FactorDiscovered {
+                    factor,
+                    method,
+                    timestamp,
+                } => {
+                    rows.push_str(&format!(
+                        "<tr><td>{}</td><td><code>{}</code> discovered factor <strong>{}</strong></td></tr>",
+                        format_utc_date(*timestamp),
+                        html_escape(method),
+                        html_escape(factor)
+                    ));
+                }
+                RecordEvent::StatusChanged {
+                    from,
+                    to,
+                    timestamp,
+                } => {
+                    let from_st = status_label(*from);
+                    let to_st = status_label(*to);
+                    rows.push_str(&format!(
+                        "<tr><td>{}</td><td>Status changed <span class=\"badge badge-{from_st}\">{from_st}</span> &rarr; <span class=\"badge badge-{to_st}\">{to_st}</span></td></tr>",
+                        format_utc_date(*timestamp)
+                    ));
+                }
+            }
+        }
+    } else if !rec.history.is_empty() {
+        for h in &rec.history {
+            rows.push_str(&format!(
+                "<tr><td>{}</td><td><code>{}</code> discovered factor <strong>{}</strong></td></tr>",
+                format_utc_date(h.timestamp),
+                html_escape(&h.method),
+                html_escape(&h.factor)
+            ));
+        }
+    } else {
+        rows.push_str(
+            "<tr><td colspan=\"2\" class=\"muted\">No discovery events recorded yet.</td></tr>",
+        );
+    }
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1307,8 +1564,31 @@ mod tests {
 
         let html = store.render_record_html("1000036000099").unwrap();
         assert!(html.contains("Factor Tree"));
-        assert!(html.contains("Provenance History"));
+        assert!(html.contains("Discovery Timeline"));
         assert!(html.contains("ecm"));
+        assert!(html.contains("Status changed "));
+
+        let hist = store.history("1000036000099").unwrap();
+        assert!(hist.events.len() >= 4);
+        assert!(matches!(hist.events[0], RecordEvent::Created { .. }));
+        assert!(hist.events.iter().any(|e| matches!(
+            e,
+            RecordEvent::StatusChanged {
+                from: Status::Composite,
+                to: Status::FullyFactored,
+                ..
+            }
+        )));
+
+        let methods = store.methods();
+        assert_eq!(methods.len(), 1);
+        assert_eq!(methods[0].method, "ecm");
+        assert_eq!(methods[0].factors_found, 2);
+
+        let methods_html = store.render_methods_html();
+        assert!(methods_html.contains("Method Leaderboard"));
+        let hist_html = store.render_history_html("1000036000099").unwrap();
+        assert!(hist_html.contains("Status changed "));
 
         let largest_html = store.render_largest_html(10);
         assert!(largest_html.contains("1000036000099"));
