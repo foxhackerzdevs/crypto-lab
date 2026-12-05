@@ -121,6 +121,9 @@ pub struct MethodStats {
     pub factors_found: usize,
     pub records_touched: usize,
     pub largest_factor_digits: usize,
+    pub largest_record_digits: usize,
+    pub largest_record: String,
+    pub ff_completions: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -550,31 +553,51 @@ impl FactorDbStore {
     }
 
     pub fn methods(&self) -> Vec<MethodStats> {
+        struct Acc {
+            factors_found: usize,
+            records: std::collections::HashSet<String>,
+            ff_records: std::collections::HashSet<String>,
+            largest_factor_digits: usize,
+            largest_record_digits: usize,
+            largest_record: String,
+        }
         let map = self.records.read().unwrap();
-        let mut by_method: HashMap<String, (usize, std::collections::HashSet<String>, usize)> =
-            HashMap::new();
+        let mut by_method: HashMap<String, Acc> = HashMap::new();
         for rec in map.values() {
             for h in &rec.history {
-                let entry = by_method
-                    .entry(h.method.clone())
-                    .or_insert_with(|| (0, std::collections::HashSet::new(), 0));
-                entry.0 += 1;
-                entry.1.insert(rec.n.clone());
-                if h.factor.len() > entry.2 {
-                    entry.2 = h.factor.len();
+                let entry = by_method.entry(h.method.clone()).or_insert_with(|| Acc {
+                    factors_found: 0,
+                    records: std::collections::HashSet::new(),
+                    ff_records: std::collections::HashSet::new(),
+                    largest_factor_digits: 0,
+                    largest_record_digits: 0,
+                    largest_record: String::new(),
+                });
+                entry.factors_found += 1;
+                entry.records.insert(rec.n.clone());
+                if rec.status == Status::FullyFactored {
+                    entry.ff_records.insert(rec.n.clone());
+                }
+                if h.factor.len() > entry.largest_factor_digits {
+                    entry.largest_factor_digits = h.factor.len();
+                }
+                if rec.digits > entry.largest_record_digits {
+                    entry.largest_record_digits = rec.digits;
+                    entry.largest_record = rec.n.clone();
                 }
             }
         }
         let mut out: Vec<MethodStats> = by_method
             .into_iter()
-            .map(
-                |(method, (factors_found, recs, largest_factor_digits))| MethodStats {
-                    method,
-                    factors_found,
-                    records_touched: recs.len(),
-                    largest_factor_digits,
-                },
-            )
+            .map(|(method, acc)| MethodStats {
+                method,
+                factors_found: acc.factors_found,
+                records_touched: acc.records.len(),
+                largest_factor_digits: acc.largest_factor_digits,
+                largest_record_digits: acc.largest_record_digits,
+                largest_record: acc.largest_record,
+                ff_completions: acc.ff_records.len(),
+            })
             .collect();
         out.sort_by(|a, b| {
             b.factors_found
@@ -968,6 +991,13 @@ impl FactorDbStore {
 
     pub fn render_completions_html(&self, limit: usize) -> String {
         let items = self.completions(limit);
+        let total_completions = items.len();
+        let largest_digits = items.iter().map(|i| i.digits).max().unwrap_or(0);
+        let max_factors: u32 = items
+            .iter()
+            .map(|i| i.known_factors.iter().map(|f| f.exponent).sum())
+            .max()
+            .unwrap_or(0);
         let mut cards = String::new();
         if items.is_empty() {
             cards.push_str(
@@ -1032,6 +1062,11 @@ impl FactorDbStore {
     </div>
     <a class="pill" href="../v1/factordb/completions">JSON</a>
   </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Completions Shown</span><strong>{total_completions}</strong></div>
+    <div class="card"><span class="label">Largest Completion</span><strong>{largest_digits}d</strong></div>
+    <div class="card"><span class="label">Most Factors</span><strong>{max_factors}</strong></div>
+  </section>
   {cards}
 </main>
 </body>
@@ -1143,14 +1178,29 @@ impl FactorDbStore {
         let mut rows = String::new();
         if stats.is_empty() {
             rows.push_str(
-                "<tr><td colspan=\"4\" class=\"muted\">No discovery methods recorded yet.</td></tr>",
+                "<tr><td colspan=\"6\" class=\"muted\">No discovery methods recorded yet.</td></tr>",
             );
         } else {
             for m in stats {
                 let m_esc = html_escape(&m.method);
+                let rec_esc = html_escape(&m.largest_record);
+                let rec_short = if m.largest_record.len() > 28 {
+                    format!(
+                        "{}…{}",
+                        &m.largest_record[..12],
+                        &m.largest_record[m.largest_record.len() - 10..]
+                    )
+                } else {
+                    m.largest_record.clone()
+                };
                 rows.push_str(&format!(
-                    "<tr><td><a href=\"method/{m_esc}\"><code>{m_esc}</code></a></td><td>{}</td><td>{}</td><td>{}d</td></tr>",
-                    m.factors_found, m.records_touched, m.largest_factor_digits
+                    "<tr><td><a href=\"method/{m_esc}\"><code>{m_esc}</code></a></td><td>{}</td><td>{}</td><td>{}d</td><td><a href=\"{rec_esc}\">{}</a> ({}d)</td><td>{}</td></tr>",
+                    m.factors_found,
+                    m.records_touched,
+                    m.largest_factor_digits,
+                    html_escape(&rec_short),
+                    m.largest_record_digits,
+                    m.ff_completions
                 ));
             }
         }
@@ -1174,7 +1224,7 @@ impl FactorDbStore {
   </header>
   <section class="panel">
     <table>
-      <thead><tr><th>Method</th><th>Factors Found</th><th>Records</th><th>Largest Factor</th></tr></thead>
+      <thead><tr><th>Method</th><th>Factors Found</th><th>Records</th><th>Largest Factor</th><th>Largest Record</th><th>FF Completions</th></tr></thead>
       <tbody>{rows}</tbody>
     </table>
   </section>
@@ -1891,6 +1941,9 @@ mod tests {
         assert_eq!(methods.len(), 1);
         assert_eq!(methods[0].method, "ecm");
         assert_eq!(methods[0].factors_found, 2);
+        assert_eq!(methods[0].largest_record_digits, 13);
+        assert_eq!(methods[0].largest_record, "1000036000099");
+        assert_eq!(methods[0].ff_completions, 1);
 
         let methods_html = store.render_methods_html();
         assert!(methods_html.contains("Method Leaderboard"));
