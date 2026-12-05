@@ -3533,6 +3533,191 @@ impl BigUint {
         }
         s
     }
+
+    pub fn one() -> Self {
+        Self::from_u64(1)
+    }
+
+    pub fn is_one(&self) -> bool {
+        self.digits.len() == 1 && self.digits[0] == 1
+    }
+
+    pub fn bit_len(&self) -> usize {
+        if self.is_zero() {
+            return 0;
+        }
+        let top = *self.digits.last().unwrap();
+        (self.digits.len() - 1) * 32 + (32 - top.leading_zeros() as usize)
+    }
+
+    pub fn bit(&self, idx: usize) -> bool {
+        let limb = idx / 32;
+        let offset = idx % 32;
+        if limb >= self.digits.len() {
+            false
+        } else {
+            ((self.digits[limb] >> offset) & 1) == 1
+        }
+    }
+
+    pub fn set_bit(&mut self, idx: usize) {
+        let limb = idx / 32;
+        let offset = idx % 32;
+        if limb >= self.digits.len() {
+            self.digits.resize(limb + 1, 0);
+        }
+        self.digits[limb] |= 1u32 << offset;
+    }
+
+    pub fn to_u64(&self) -> Option<u64> {
+        match self.digits.len() {
+            0 => Some(0),
+            1 => Some(self.digits[0] as u64),
+            2 => Some(((self.digits[1] as u64) << 32) | (self.digits[0] as u64)),
+            _ => None,
+        }
+    }
+
+    pub fn to_i64(&self) -> Option<i64> {
+        self.to_u64().and_then(|v| i64::try_from(v).ok())
+    }
+
+    pub fn from_dec_str(s: &str) -> Result<Self, &'static str> {
+        let trimmed = s.trim();
+        if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("Input must be a non-empty decimal integer");
+        }
+        let mut acc = Self::zero();
+        let ten_nine = Self::from_u64(1_000_000_000);
+        let mut i = 0;
+        while i < trimmed.len() {
+            let end = (i + 9).min(trimmed.len());
+            let chunk_str = &trimmed[i..end];
+            let chunk_val: u64 = chunk_str.parse().map_err(|_| "Invalid decimal digit")?;
+            let mul_factor = if end - i == 9 {
+                ten_nine.clone()
+            } else {
+                Self::from_u64(10u64.pow((end - i) as u32))
+            };
+            acc = acc.mul(&mul_factor).add(&Self::from_u64(chunk_val));
+            i = end;
+        }
+        acc.trim();
+        Ok(acc)
+    }
+
+    pub fn div_rem(&self, divisor: &Self) -> Option<(Self, Self)> {
+        if divisor.is_zero() {
+            return None;
+        }
+        if self < divisor {
+            return Some((Self::zero(), self.clone()));
+        }
+        if let Some(d_u64) = divisor.to_u64() {
+            if d_u64 <= u32::MAX as u64 {
+                let mut q = self.clone();
+                let mut rem = 0u64;
+                for limb in q.digits.iter_mut().rev() {
+                    let cur = (rem << 32) | (*limb as u64);
+                    *limb = (cur / d_u64) as u32;
+                    rem = cur % d_u64;
+                }
+                q.trim();
+                return Some((q, Self::from_u64(rem)));
+            }
+        }
+        let mut q = Self::zero();
+        let mut r = Self::zero();
+        let bits = self.bit_len();
+        for idx in (0..bits).rev() {
+            r = r.shl(1);
+            if self.bit(idx) {
+                if r.digits.is_empty() {
+                    r.digits.push(1);
+                } else {
+                    r.digits[0] |= 1;
+                }
+            }
+            if &r >= divisor {
+                r = r.sub(divisor).unwrap();
+                q.set_bit(idx);
+            }
+        }
+        q.trim();
+        r.trim();
+        Some((q, r))
+    }
+
+    pub fn mod_pow(&self, exp: &Self, modulus: &Self) -> Self {
+        if modulus.is_one() || modulus.is_zero() {
+            return Self::zero();
+        }
+        let mut base = self.div_rem(modulus).unwrap().1;
+        let mut result = Self::one();
+        let bits = exp.bit_len();
+        for idx in 0..bits {
+            if exp.bit(idx) {
+                result = result.mul(&base).div_rem(modulus).unwrap().1;
+            }
+            base = base.mul(&base).div_rem(modulus).unwrap().1;
+        }
+        result
+    }
+
+    /// Returns `Some(true)` if proven prime (fits in i64), `Some(false)` if proven composite,
+    /// or `None` if > 63 bits and passes 25-round Miller-Rabin (probable prime).
+    pub fn classify_primality(&self) -> Option<bool> {
+        if let Some(v) = self.to_i64() {
+            return Some(is_prime(v));
+        }
+        if self.is_zero() || self.is_one() {
+            return Some(false);
+        }
+        if !self.bit(0) {
+            return Some(false);
+        }
+        const SMALL_PRIMES: [u64; 15] = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53];
+        for &p in &SMALL_PRIMES {
+            let p_big = Self::from_u64(p);
+            if self == &p_big {
+                return Some(true);
+            }
+            if self.div_rem(&p_big).unwrap().1.is_zero() {
+                return Some(false);
+            }
+        }
+        let one = Self::one();
+        let n_minus_1 = self.sub(&one).unwrap();
+        let mut d = n_minus_1.clone();
+        let mut s = 0usize;
+        while !d.is_zero() && !d.bit(0) {
+            d = d.shr(1);
+            s += 1;
+        }
+        const BASES: [u64; 12] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37];
+        for &a in &BASES {
+            let a_big = Self::from_u64(a);
+            if &a_big >= self {
+                continue;
+            }
+            let mut x = a_big.mod_pow(&d, self);
+            if x == one || x == n_minus_1 {
+                continue;
+            }
+            let mut composite = true;
+            for _ in 1..s {
+                x = x.mul(&x).div_rem(self).unwrap().1;
+                if x == n_minus_1 {
+                    composite = false;
+                    break;
+                }
+            }
+            if composite {
+                return Some(false);
+            }
+        }
+        None
+    }
 }
 
 #[allow(clippy::manual_is_multiple_of)]

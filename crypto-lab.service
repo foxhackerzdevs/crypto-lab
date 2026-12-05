@@ -18,6 +18,7 @@ CPUQuota=150%
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
+StateDirectory=crypto-lab
 ProtectHome=true
 RestrictAddressFamilies=AF_INET AF_INET6
 RestrictNamespaces=true

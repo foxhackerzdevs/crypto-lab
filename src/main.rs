@@ -1,3 +1,4 @@
+mod factordb;
 mod fermat;
 mod math;
 
@@ -91,6 +92,11 @@ const ENDPOINTS: &[&str] = &[
     "POST /v1/math/qs",
     "GET /v1/math/squfof",
     "POST /v1/math/squfof",
+    "GET /v1/factordb/lookup",
+    "GET /v1/factordb/status",
+    "GET /v1/factordb/history",
+    "POST /v1/factordb/submit",
+    "POST /v1/factordb/improve",
 ];
 
 #[derive(Serialize)]
@@ -1873,6 +1879,91 @@ async fn handle_chamber_socket(mut socket: WebSocket) {
     }
 }
 
+static FACTORDB_STORE: std::sync::OnceLock<std::sync::Arc<factordb::FactorDbStore>> =
+    std::sync::OnceLock::new();
+
+fn factordb_store() -> &'static std::sync::Arc<factordb::FactorDbStore> {
+    FACTORDB_STORE.get_or_init(|| {
+        let path = if cfg!(test) {
+            None
+        } else {
+            factordb::FactorDbStore::default_snapshot_path()
+        };
+        std::sync::Arc::new(factordb::FactorDbStore::new(path, factordb::MAX_RECORDS))
+    })
+}
+
+#[derive(Deserialize)]
+struct FactorDbQuery {
+    n: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct FactorDbSubmitRequest {
+    n: String,
+    #[serde(default)]
+    factor: Option<String>,
+    #[serde(default)]
+    factors: Vec<String>,
+    #[serde(default)]
+    method: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct FactorDbImproveRequest {
+    n: String,
+    #[serde(default)]
+    method: Option<String>,
+}
+
+async fn factordb_lookup(
+    Query(q): Query<FactorDbQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let n = q.n.unwrap_or_default();
+    let res = factordb_store().lookup(&n)?;
+    Ok(Json(serde_json::to_value(res).unwrap()))
+}
+
+async fn factordb_status(
+    Query(q): Query<FactorDbQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let n = q.n.unwrap_or_default();
+    let res = factordb_store().status(&n)?;
+    Ok(Json(serde_json::to_value(res).unwrap()))
+}
+
+async fn factordb_history(
+    Query(q): Query<FactorDbQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let n = q.n.unwrap_or_default();
+    let res = factordb_store().history(&n)?;
+    Ok(Json(serde_json::to_value(res).unwrap()))
+}
+
+async fn factordb_submit(
+    Json(req): Json<FactorDbSubmitRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut factors = req.factors;
+    if let Some(f) = req.factor {
+        factors.push(f);
+    }
+    let method = req.method.unwrap_or_else(|| "user".to_string());
+    let rec = factordb_store().submit(&req.n, &factors, &method)?;
+    Ok(Json(serde_json::to_value(rec).unwrap()))
+}
+
+async fn factordb_improve(
+    Json(req): Json<FactorDbImproveRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let store = std::sync::Arc::clone(factordb_store());
+    let n = req.n;
+    let method = req.method.unwrap_or_else(|| "auto".to_string());
+    let rec = tokio::task::spawn_blocking(move || store.improve(&n, &method))
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Worker task panicked"))??;
+    Ok(Json(serde_json::to_value(rec).unwrap()))
+}
+
 fn app() -> Router {
     Router::new()
         .route("/health", get(health))
@@ -1970,6 +2061,11 @@ fn app() -> Router {
             "/v1/math/squfof",
             get(math_squfof_get).post(math_squfof_post),
         )
+        .route("/v1/factordb/lookup", get(factordb_lookup))
+        .route("/v1/factordb/status", get(factordb_status))
+        .route("/v1/factordb/history", get(factordb_history))
+        .route("/v1/factordb/submit", post(factordb_submit))
+        .route("/v1/factordb/improve", post(factordb_improve))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -2058,7 +2154,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 70);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 75);
     }
 
     #[tokio::test]
@@ -2885,7 +2981,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 70);
+        assert_eq!(endpoints.len(), 75);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3251,5 +3347,73 @@ mod tests {
             exponents_from_cache(&shared, 130, 127)
         );
         assert_eq!(a.unwrap(), b.unwrap());
+    }
+
+    #[tokio::test]
+    async fn tests_factordb_endpoints() {
+        // 1. Lookup on unknown composite returns C without blocking
+        let (st, body) = json_response(
+            Request::get("/v1/factordb/lookup?n=1000036000099")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(body["status"], "C");
+        assert_eq!(body["cached"], false);
+
+        // 2. Submit bogus factor -> 400
+        let (st_bad, _) = json_response(
+            Request::post("/v1/factordb/submit")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"n":"1000036000099","factor":"17"}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st_bad, StatusCode::BAD_REQUEST);
+
+        // 3. Submit valid factor -> promotes to FF with provenance
+        let (st_sub, body_sub) = json_response(
+            Request::post("/v1/factordb/submit")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"n":"1000036000099","factor":"1000003","method":"ecm"}"#,
+                ))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st_sub, StatusCode::OK);
+        assert_eq!(body_sub["status"], "FF");
+
+        // 4. Status and history endpoints reflect stored record
+        let (st_stat, body_stat) = json_response(
+            Request::get("/v1/factordb/status?n=1000036000099")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st_stat, StatusCode::OK);
+        assert_eq!(body_stat["status"], "FF");
+        assert_eq!(body_stat["factor_count"], 2);
+
+        let (st_hist, body_hist) = json_response(
+            Request::get("/v1/factordb/history?n=1000036000099")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st_hist, StatusCode::OK);
+        assert_eq!(body_hist["history"][0]["method"], "ecm");
+
+        // 5. Improve endpoint factors composite automatically
+        let (st_imp, body_imp) = json_response(
+            Request::post("/v1/factordb/improve")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"n":"84923","method":"squfof"}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st_imp, StatusCode::OK);
+        assert_eq!(body_imp["status"], "FF");
     }
 }
