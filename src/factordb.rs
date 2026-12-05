@@ -878,6 +878,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
       <a class="pill" href="factordb/dashboard">Dashboard</a>
+      <a class="pill" href="factordb/highlights">Highlights</a>
       <a class="pill" href="factordb/partially-factored">Partially Factored</a>
       <a class="pill" href="factordb/completions">Completions</a>
       <a class="pill" href="factordb/largest">Largest</a>
@@ -1123,6 +1124,144 @@ impl FactorDbStore {
 </main>
 </body>
 </html>"#
+        )
+    }
+
+    pub fn render_highlights_html(&self) -> String {
+        let d = self.dashboard();
+        let fmt_ref = |opt: Option<DashboardRecordRef>| -> String {
+            match opt {
+                Some(r) => {
+                    let n_esc = html_escape(&r.n);
+                    let n_short = if r.n.len() > 28 {
+                        format!("{}…{}", &r.n[..12], &r.n[r.n.len() - 10..])
+                    } else {
+                        r.n.clone()
+                    };
+                    let st = status_label(r.status);
+                    format!(
+                        "<a href=\"{n_esc}\">{}</a> <span class=\"muted\">({}d, <span class=\"badge badge-{st}\">{st}</span>)</span>",
+                        html_escape(&n_short),
+                        r.digits
+                    )
+                }
+                None => "<span class=\"muted\">none</span>".to_string(),
+            }
+        };
+        let top_method_html = match d.top_method {
+            Some(m) => {
+                let m_esc = html_escape(&m.method);
+                format!(
+                    "<a href=\"method/{m_esc}\"><code>{m_esc}</code></a> ({} factors, {} FF completions)",
+                    m.factors_found, m.ff_completions
+                )
+            }
+            None => "<span class=\"muted\">none</span>".to_string(),
+        };
+        let newest_html = match d.newest_completion {
+            Some(c) => {
+                let n_esc = html_escape(&c.n);
+                let n_short = if c.n.len() > 28 {
+                    format!("{}…{}", &c.n[..12], &c.n[c.n.len() - 10..])
+                } else {
+                    c.n.clone()
+                };
+                format!(
+                    "<a href=\"{n_esc}\">{}</a> ({}d, {})",
+                    html_escape(&n_short),
+                    c.digits,
+                    format_utc_date(c.completed_at)
+                )
+            }
+            None => "<span class=\"muted\">none</span>".to_string(),
+        };
+        let largest_factor_html = match d.largest_new_factor {
+            Some(lf) => {
+                let f_short = if lf.factor.len() > 32 {
+                    format!(
+                        "{}…{}",
+                        &lf.factor[..14],
+                        &lf.factor[lf.factor.len() - 12..]
+                    )
+                } else {
+                    lf.factor.clone()
+                };
+                let n_esc = html_escape(&lf.n);
+                let m_esc = html_escape(&lf.method);
+                format!(
+                    "<a href=\"{n_esc}\">{}</a> ({}d, <a href=\"method/{m_esc}\"><code>{m_esc}</code></a>)",
+                    html_escape(&f_short),
+                    lf.digits
+                )
+            }
+            None => "<span class=\"muted\">none</span>".to_string(),
+        };
+
+        let mut featured_rows = String::new();
+        for (col_slug, label, n_str) in [
+            ("rsa", "RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
+            ("rsa", "RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
+            ("fermat", "F7 (2^128 + 1)", "340282366920938463463374607431768211457"),
+            ("fermat", "F6 (2^64 + 1)", "18446744073709551617"),
+            ("mersenne", "M127 (2^127 - 1)", "170141183460469231731687303715884105727"),
+        ] {
+            if let Ok(res) = self.lookup(n_str) {
+                let st = status_label(res.record.status);
+                featured_rows.push_str(&format!(
+                    "<tr><td><strong>{}</strong></td><td><a href=\"{}\">{}d</a></td><td><span class=\"badge badge-{st}\">{st}</span></td><td><a href=\"collections/{col_slug}\">{col_slug}</a></td></tr>",
+                    html_escape(label),
+                    html_escape(&res.record.n),
+                    res.record.digits
+                ));
+            }
+        }
+
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Highlights — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>FactorDB Highlights</h1>
+    </div>
+    <a class="pill" href="dashboard">Dashboard</a>
+  </header>
+  <section class="panel">
+    <h2>Records of Note</h2>
+    <table>
+      <tbody>
+        <tr><th>Largest Prime</th><td>{}</td></tr>
+        <tr><th>Largest PRP</th><td>{}</td></tr>
+        <tr><th>Largest FF</th><td>{}</td></tr>
+        <tr><th>Largest CF</th><td>{}</td></tr>
+        <tr><th>Newest Completion</th><td>{newest_html}</td></tr>
+        <tr><th>Largest Factor This Month</th><td>{largest_factor_html}</td></tr>
+        <tr><th>Top Method</th><td>{top_method_html}</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>Featured Records</h2>
+    <table>
+      <thead><tr><th>Label</th><th>Size</th><th>Status</th><th>Collection</th></tr></thead>
+      <tbody>{featured_rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#,
+            fmt_ref(d.largest_prime),
+            fmt_ref(d.largest_prp),
+            fmt_ref(d.largest_ff),
+            fmt_ref(d.largest_cf),
         )
     }
 
@@ -1793,6 +1932,39 @@ impl FactorDbStore {
             )
         };
 
+        let story_steps: Vec<String> = rec
+            .events
+            .iter()
+            .map(|ev| match ev {
+                RecordEvent::Created { status, .. } => {
+                    format!("Created ({})", status_label(*status))
+                }
+                RecordEvent::FactorDiscovered { factor, method, .. } => {
+                    let f_short = if factor.len() > 24 {
+                        format!("{}…{}", &factor[..10], &factor[factor.len() - 8..])
+                    } else {
+                        factor.clone()
+                    };
+                    format!("{} found {}", html_escape(method), html_escape(&f_short))
+                }
+                RecordEvent::StatusChanged { from, to, .. } => {
+                    format!(
+                        "Status {} &rarr; {}",
+                        status_label(*from),
+                        status_label(*to)
+                    )
+                }
+            })
+            .collect();
+        let story_panel = if story_steps.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"panel\"><h2>Record Story</h2><p class=\"mono-wrap\">{}</p></section>",
+                story_steps.join(" &rarr; ")
+            )
+        };
+
         Ok(format!(
             r#"<!doctype html>
 <html lang="en">
@@ -1832,6 +2004,7 @@ impl FactorDbStore {
       <tbody>{factor_rows}</tbody>
     </table>
   </section>
+  {story_panel}
   <section class="panel">
     <h2>Discovery Timeline <a class="pill" style="float:right;font-weight:400" href="history/{n_esc}">Full Timeline →</a></h2>
     <table>
@@ -2213,6 +2386,7 @@ const COLLECTIONS: &[CollectionDef] = &[
             ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139", "100-digit RSA Challenge semiprime (factored 1991)"),
             ("RSA-110", "35794234179725868774991807832568455403003778024228226193532908190484670252364677411513516111204504060317568667", "110-digit RSA Challenge semiprime (factored 1992)"),
             ("RSA-120", "227010481295437363334259960947493668895875336466084780038173258247009162675779735389791151574049166747880487470296548479", "120-digit RSA Challenge semiprime (factored 1993)"),
+            ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541", "129-digit RSA Challenge semiprime (factored 1994, MPQS)"),
         ],
     },
     CollectionDef {
@@ -2420,6 +2594,7 @@ mod tests {
         assert!(rsa_html.contains("RSA-100"));
         assert!(rsa_html.contains("RSA-110"));
         assert!(rsa_html.contains("RSA-120"));
+        assert!(rsa_html.contains("RSA-129"));
         assert!(store.render_collection_html("unknown").is_err());
 
         let rec_res = store.lookup("1000036000099").unwrap();
@@ -2443,5 +2618,8 @@ mod tests {
         assert!(dash_html.contains("Growth This Month"));
         assert!(dash_html.contains("Method Leaders"));
         assert!(dash_html.contains("Recent FF Completions"));
+        let hl_html = store.render_highlights_html();
+        assert!(hl_html.contains("FactorDB Highlights"));
+        assert!(rec_html.contains("Record Story"));
     }
 }
