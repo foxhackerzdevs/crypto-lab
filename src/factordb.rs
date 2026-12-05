@@ -152,8 +152,22 @@ pub struct DashboardRecordRef {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct LargestFactorRef {
+    pub factor: String,
+    pub digits: usize,
+    pub method: String,
+    pub n: String,
+    pub timestamp: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct DashboardSummary {
     pub stats: StatsResponse,
+    pub current_month: String,
+    pub completions_this_month: usize,
+    pub new_records_this_month: usize,
+    pub largest_new_factor: Option<LargestFactorRef>,
+    pub recent_completions: Vec<CompletionEntry>,
     pub largest_record: Option<DashboardRecordRef>,
     pub largest_prime: Option<DashboardRecordRef>,
     pub largest_prp: Option<DashboardRecordRef>,
@@ -693,9 +707,57 @@ impl FactorDbStore {
                     .then_with(|| a.factors_found.cmp(&b.factors_found))
             })
             .cloned();
-        let newest_completion = self.completions(1).into_iter().next();
+        let all_completions = self.completions(100);
+        let newest_completion = all_completions.first().cloned();
+        let recent_completions: Vec<CompletionEntry> =
+            all_completions.iter().take(5).cloned().collect();
+        let current_month = format_utc_month(now_unix());
+        let completions_this_month = all_completions
+            .iter()
+            .filter(|c| format_utc_month(c.completed_at) == current_month)
+            .count();
 
         let map = self.records.read().unwrap();
+        let new_records_this_month = map
+            .values()
+            .filter(|r| {
+                let created_ts = r
+                    .events
+                    .iter()
+                    .find_map(|ev| match ev {
+                        RecordEvent::Created { timestamp, .. } => Some(*timestamp),
+                        _ => None,
+                    })
+                    .unwrap_or(r.updated_at);
+                format_utc_month(created_ts) == current_month
+            })
+            .count();
+
+        let mut largest_new_factor: Option<LargestFactorRef> = None;
+        for r in map.values() {
+            for h in &r.history {
+                if format_utc_month(h.timestamp) != current_month {
+                    continue;
+                }
+                let replace = match &largest_new_factor {
+                    None => true,
+                    Some(cur) => {
+                        h.factor.len() > cur.digits
+                            || (h.factor.len() == cur.digits && h.timestamp > cur.timestamp)
+                    }
+                };
+                if replace {
+                    largest_new_factor = Some(LargestFactorRef {
+                        factor: h.factor.clone(),
+                        digits: h.factor.len(),
+                        method: h.method.clone(),
+                        n: r.n.clone(),
+                        timestamp: h.timestamp,
+                    });
+                }
+            }
+        }
+
         let pick_largest = |pred: fn(Status) -> bool| -> Option<DashboardRecordRef> {
             map.values()
                 .filter(|r| pred(r.status))
@@ -709,6 +771,11 @@ impl FactorDbStore {
 
         DashboardSummary {
             stats,
+            current_month,
+            completions_this_month,
+            new_records_this_month,
+            largest_new_factor,
+            recent_completions,
             largest_record: pick_largest(|_| true),
             largest_prime: pick_largest(|s| s == Status::Prime),
             largest_prp: pick_largest(|s| s == Status::ProbablePrime),
@@ -1114,6 +1181,48 @@ impl FactorDbStore {
             }
             None => "<span class=\"muted\">none</span>".to_string(),
         };
+        let largest_factor_html = match d.largest_new_factor {
+            Some(lf) => {
+                let f_short = if lf.factor.len() > 32 {
+                    format!(
+                        "{}…{}",
+                        &lf.factor[..14],
+                        &lf.factor[lf.factor.len() - 12..]
+                    )
+                } else {
+                    lf.factor.clone()
+                };
+                let n_esc = html_escape(&lf.n);
+                let m_esc = html_escape(&lf.method);
+                format!(
+                    "<a href=\"{n_esc}\">{}</a> ({}d, <a href=\"method/{m_esc}\"><code>{m_esc}</code></a>)",
+                    html_escape(&f_short),
+                    lf.digits
+                )
+            }
+            None => "<span class=\"muted\">none</span>".to_string(),
+        };
+        let mut recent_ff_rows = String::new();
+        if d.recent_completions.is_empty() {
+            recent_ff_rows
+                .push_str("<tr><td colspan=\"3\" class=\"muted\">No FF completions yet.</td></tr>");
+        } else {
+            for c in &d.recent_completions {
+                let n_esc = html_escape(&c.n);
+                let n_short = if c.n.len() > 36 {
+                    format!("{}…{}", &c.n[..16], &c.n[c.n.len() - 14..])
+                } else {
+                    c.n.clone()
+                };
+                let m_list = c.methods.join(", ");
+                recent_ff_rows.push_str(&format!(
+                    "<tr><td><a href=\"{n_esc}\">{}</a></td><td>{}d</td><td><code>{}</code></td></tr>",
+                    html_escape(&n_short),
+                    c.digits,
+                    html_escape(&m_list)
+                ));
+            }
+        }
 
         format!(
             r#"<!doctype html>
@@ -1154,6 +1263,16 @@ impl FactorDbStore {
     </table>
   </section>
   <section class="panel">
+    <h2>Growth This Month ({})</h2>
+    <table>
+      <tbody>
+        <tr><th>New Records This Month</th><td>{}</td></tr>
+        <tr><th>Completions This Month</th><td>{}</td></tr>
+        <tr><th>Largest New Factor</th><td>{largest_factor_html}</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="panel">
     <h2>Highlights</h2>
     <table>
       <tbody>
@@ -1161,6 +1280,13 @@ impl FactorDbStore {
         <tr><th>Most FF Completions</th><td>{top_ff_html}</td></tr>
         <tr><th>Newest Completion</th><td>{newest_html}</td></tr>
       </tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>Recent FF Completions <a class="pill" style="float:right;font-weight:400" href="completions">All Completions →</a></h2>
+    <table>
+      <thead><tr><th>Number</th><th>Digits</th><th>Methods</th></tr></thead>
+      <tbody>{recent_ff_rows}</tbody>
     </table>
   </section>
 </main>
@@ -1177,6 +1303,9 @@ impl FactorDbStore {
             fmt_ref(d.largest_prp),
             fmt_ref(d.largest_ff),
             fmt_ref(d.largest_cf),
+            html_escape(&d.current_month),
+            d.new_records_this_month,
+            d.completions_this_month,
         )
     }
 
@@ -1574,7 +1703,6 @@ impl FactorDbStore {
                     .entries
                     .iter()
                     .filter(|(_, n, _)| *n != rec.n)
-                    .take(4)
                     .map(|(lbl, n, _)| {
                         format!("<a href=\"{}\">{}</a>", html_escape(n), html_escape(lbl))
                     })
@@ -2274,11 +2402,17 @@ mod tests {
 
         let dash = store.dashboard();
         assert_eq!(dash.stats.records, 1);
+        assert_eq!(dash.new_records_this_month, 1);
+        assert_eq!(dash.completions_this_month, 1);
+        assert_eq!(dash.largest_new_factor.as_ref().map(|f| f.digits), Some(7));
+        assert_eq!(dash.recent_completions.len(), 1);
         assert_eq!(
             dash.largest_ff.as_ref().map(|r| r.n.as_str()),
             Some("1000036000099")
         );
         let dash_html = store.render_dashboard_html();
         assert!(dash_html.contains("FactorDB Dashboard"));
+        assert!(dash_html.contains("Growth This Month"));
+        assert!(dash_html.contains("Recent FF Completions"));
     }
 }
