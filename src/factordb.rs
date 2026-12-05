@@ -527,7 +527,13 @@ impl FactorDbStore {
       <h1>FactorDB</h1>
       <p class="muted">Persistent arbitrary-precision factorization knowledge layer</p>
     </div>
-    <a class="pill" href="v1/factordb/stats">JSON Stats</a>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <a class="pill" href="factordb/partially-factored">Partially Factored</a>
+      <a class="pill" href="factordb/largest">Largest</a>
+      <a class="pill" href="factordb/recent">Recent</a>
+      <a class="pill" href="factordb/random">Random</a>
+      <a class="pill" href="v1/factordb/stats">JSON Stats</a>
+    </div>
   </header>
   <form class="lookup-form" onsubmit="var v=this.n.value.trim();if(v){{window.location=(window.location.pathname.endsWith('/factordb')?'factordb/':'')+encodeURIComponent(v);}}return false;">
     <input name="n" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Enter positive integer n (up to 4096 digits)" required>
@@ -557,6 +563,204 @@ impl FactorDbStore {
             stats.composites + stats.composite_factored,
             stats.fully_factored,
             stats.largest_digits
+        )
+    }
+
+    pub fn random_record_n(&self) -> Option<String> {
+        let map = self.records.read().unwrap();
+        if map.is_empty() {
+            return None;
+        }
+        let mut keys: Vec<&String> = map.keys().collect();
+        keys.sort();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() as usize)
+            .unwrap_or(0);
+        Some(keys[nanos % keys.len()].clone())
+    }
+
+    pub fn render_partially_factored_html(&self) -> String {
+        let map = self.records.read().unwrap();
+        let mut cfs: Vec<&NumberRecord> = map
+            .values()
+            .filter(|r| r.status == Status::CompositeFactored)
+            .collect();
+        cfs.sort_by(|a, b| {
+            b.digits
+                .cmp(&a.digits)
+                .then_with(|| b.updated_at.cmp(&a.updated_at))
+        });
+
+        let mut cards = String::new();
+        if cfs.is_empty() {
+            cards.push_str(
+                "<section class=\"panel\"><p class=\"muted\">No partially factored (CF) records yet.</p></section>",
+            );
+        } else {
+            for rec in cfs {
+                let n_esc = html_escape(&rec.n);
+                let tree = html_escape(&format_factor_tree(rec));
+                cards.push_str(&format!(
+                    "<section class=\"panel\"><h2><a href=\"{n_esc}\">{n_esc}</a> <span class=\"badge badge-CF\">CF</span> <span class=\"muted\">({} digits)</span></h2><pre class=\"tree\">{tree}</pre></section>",
+                    rec.digits
+                ));
+            }
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Partially Factored (CF) — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Partially Factored (CF)</h1>
+    </div>
+    <a class="pill" href="largest">Largest</a>
+  </header>
+  {cards}
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_largest_html(&self, limit: usize) -> String {
+        let cap = limit.clamp(1, 100);
+        let map = self.records.read().unwrap();
+        let mut list: Vec<&NumberRecord> = map.values().collect();
+        list.sort_by(|a, b| {
+            b.digits
+                .cmp(&a.digits)
+                .then_with(|| b.updated_at.cmp(&a.updated_at))
+                .then_with(|| a.n.cmp(&b.n))
+        });
+        list.truncate(cap);
+
+        let mut rows = String::new();
+        if list.is_empty() {
+            rows.push_str("<tr><td colspan=\"4\" class=\"muted\">No stored records yet.</td></tr>");
+        } else {
+            for rec in list {
+                let n_esc = html_escape(&rec.n);
+                let n_short = if rec.n.len() > 48 {
+                    format!("{}…{}", &rec.n[..22], &rec.n[rec.n.len() - 18..])
+                } else {
+                    rec.n.clone()
+                };
+                let st = status_label(rec.status);
+                rows.push_str(&format!(
+                    "<tr><td>{}d</td><td><span class=\"badge badge-{st}\">{st}</span></td><td><a href=\"{n_esc}\">{}</a></td><td>{}</td></tr>",
+                    rec.digits,
+                    html_escape(&n_short),
+                    format_utc_date(rec.updated_at)
+                ));
+            }
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Largest Records — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Largest Records</h1>
+    </div>
+    <a class="pill" href="partially-factored">Partially Factored</a>
+  </header>
+  <section class="panel">
+    <table>
+      <thead><tr><th>Digits</th><th>Status</th><th>Number</th><th>Updated (UTC)</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_method_html(&self, method: &str) -> String {
+        let needle = method.trim();
+        let needle_esc = html_escape(needle);
+        let map = self.records.read().unwrap();
+        let mut events: Vec<(&NumberRecord, &FactorDiscovery)> = Vec::new();
+        for rec in map.values() {
+            for h in &rec.history {
+                if h.method.eq_ignore_ascii_case(needle) {
+                    events.push((rec, h));
+                }
+            }
+        }
+        events.sort_by(|a, b| {
+            b.1.timestamp
+                .cmp(&a.1.timestamp)
+                .then_with(|| a.0.n.cmp(&b.0.n))
+        });
+
+        let mut rows = String::new();
+        if events.is_empty() {
+            rows.push_str(&format!(
+                "<tr><td colspan=\"4\" class=\"muted\">No discoveries recorded for method <code>{needle_esc}</code> yet.</td></tr>"
+            ));
+        } else {
+            for (rec, h) in events {
+                let n_esc = html_escape(&rec.n);
+                let n_short = if rec.n.len() > 36 {
+                    format!("{}…{}", &rec.n[..16], &rec.n[rec.n.len() - 14..])
+                } else {
+                    rec.n.clone()
+                };
+                let st = status_label(rec.status);
+                rows.push_str(&format!(
+                    "<tr><td>{}</td><td><a href=\"../{n_esc}\">{}</a></td><td><span class=\"badge badge-{st}\">{st}</span></td><td>{}</td></tr>",
+                    format_utc_date(h.timestamp),
+                    html_escape(&n_short),
+                    html_escape(&h.factor)
+                ));
+            }
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Method: {needle_esc} — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../../factordb">← FactorDB Index</a>
+      <h1>Discoveries via <code>{needle_esc}</code></h1>
+    </div>
+    <a class="pill" href="../recent">Recent</a>
+  </header>
+  <section class="panel">
+    <table>
+      <thead><tr><th>Date (UTC)</th><th>Number</th><th>Status</th><th>Factor Discovered</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#
         )
     }
 
@@ -1105,5 +1309,13 @@ mod tests {
         assert!(html.contains("Factor Tree"));
         assert!(html.contains("Provenance History"));
         assert!(html.contains("ecm"));
+
+        let largest_html = store.render_largest_html(10);
+        assert!(largest_html.contains("1000036000099"));
+        let method_html = store.render_method_html("ecm");
+        assert!(method_html.contains("1000003"));
+        assert_eq!(store.random_record_n().as_deref(), Some("1000036000099"));
+        let cf_html = store.render_partially_factored_html();
+        assert!(cf_html.contains("Partially Factored (CF)"));
     }
 }
