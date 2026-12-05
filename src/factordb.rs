@@ -124,6 +124,17 @@ pub struct MethodStats {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct CompletionEntry {
+    pub n: String,
+    pub digits: usize,
+    pub from_status: Option<Status>,
+    pub to_status: Status,
+    pub known_factors: Vec<FactorPower>,
+    pub methods: Vec<String>,
+    pub completed_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct StatsResponse {
     pub records: usize,
     pub primes: usize,
@@ -574,6 +585,52 @@ impl FactorDbStore {
         out
     }
 
+    pub fn completions(&self, limit: usize) -> Vec<CompletionEntry> {
+        let cap = limit.clamp(1, 100);
+        let map = self.records.read().unwrap();
+        let mut out: Vec<CompletionEntry> = Vec::new();
+        for rec in map.values() {
+            if rec.status != Status::FullyFactored {
+                continue;
+            }
+            let transition = rec.events.iter().rev().find_map(|ev| match ev {
+                RecordEvent::StatusChanged {
+                    from,
+                    to: Status::FullyFactored,
+                    timestamp,
+                } => Some((Some(*from), *timestamp)),
+                _ => None,
+            });
+            let (from_status, completed_at) = match transition {
+                Some(pair) => pair,
+                None if !rec.history.is_empty() => (None, rec.updated_at),
+                None => continue,
+            };
+            let mut methods: Vec<String> = Vec::new();
+            for h in &rec.history {
+                if !methods.contains(&h.method) {
+                    methods.push(h.method.clone());
+                }
+            }
+            out.push(CompletionEntry {
+                n: rec.n.clone(),
+                digits: rec.digits,
+                from_status,
+                to_status: Status::FullyFactored,
+                known_factors: rec.known_factors.clone(),
+                methods,
+                completed_at,
+            });
+        }
+        out.sort_by(|a, b| {
+            b.completed_at
+                .cmp(&a.completed_at)
+                .then_with(|| a.n.cmp(&b.n))
+        });
+        out.truncate(cap);
+        out
+    }
+
     pub fn stats(&self) -> StatsResponse {
         let map = self.records.read().unwrap();
         let mut resp = StatsResponse {
@@ -662,8 +719,10 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
       <a class="pill" href="factordb/partially-factored">Partially Factored</a>
+      <a class="pill" href="factordb/completions">Completions</a>
       <a class="pill" href="factordb/largest">Largest</a>
       <a class="pill" href="factordb/methods">Methods</a>
+      <a class="pill" href="factordb/collections">Collections</a>
       <a class="pill" href="factordb/recent">Recent</a>
       <a class="pill" href="factordb/random">Random</a>
       <a class="pill" href="v1/factordb/stats">JSON Stats</a>
@@ -680,6 +739,15 @@ impl FactorDbStore {
     <div class="card"><span class="label">Composites</span><strong>{}</strong></div>
     <div class="card"><span class="label">Fully Factored</span><strong>{}</strong></div>
     <div class="card"><span class="label">Largest Digits</span><strong>{}</strong></div>
+  </section>
+  <section class="panel">
+    <h2>Collections</h2>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <a class="pill" href="factordb/collections/mersenne">Mersenne</a>
+      <a class="pill" href="factordb/collections/rsa">RSA</a>
+      <a class="pill" href="factordb/collections/fermat">Fermat</a>
+      <a class="pill" href="factordb/collections/cunningham">Cunningham</a>
+    </div>
   </section>
   <section class="panel">
     <h2>Recent Records <a class="pill" style="float:right;font-weight:400" href="factordb/recent">All Recent →</a></h2>
@@ -896,6 +964,178 @@ impl FactorDbStore {
 </body>
 </html>"#
         )
+    }
+
+    pub fn render_completions_html(&self, limit: usize) -> String {
+        let items = self.completions(limit);
+        let mut cards = String::new();
+        if items.is_empty() {
+            cards.push_str(
+                "<section class=\"panel\"><p class=\"muted\">No completed factorizations recorded yet.</p></section>",
+            );
+        } else {
+            for item in items {
+                let n_esc = html_escape(&item.n);
+                let transition = match item.from_status {
+                    Some(from) => {
+                        let f = status_label(from);
+                        format!("<span class=\"badge badge-{f}\">{f}</span> &rarr; <span class=\"badge badge-FF\">FF</span>")
+                    }
+                    None => "<span class=\"badge badge-FF\">FF</span>".to_string(),
+                };
+                let factors_expr = item
+                    .known_factors
+                    .iter()
+                    .map(|fp| {
+                        let f_esc = html_escape(&fp.factor);
+                        if fp.exponent > 1 {
+                            format!("{f_esc}<sup>{}</sup>", fp.exponent)
+                        } else {
+                            f_esc
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" &times; ");
+                let methods_html = if item.methods.is_empty() {
+                    "<span class=\"muted\">none</span>".to_string()
+                } else {
+                    item.methods
+                        .iter()
+                        .map(|m| {
+                            let m_esc = html_escape(m);
+                            format!("<a href=\"method/{m_esc}\"><code>{m_esc}</code></a>")
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                cards.push_str(&format!(
+                    "<section class=\"panel\"><div class=\"top\" style=\"margin-bottom:0.5rem;\"><div><span class=\"muted\">{}</span><h2><a class=\"mono-wrap\" href=\"{n_esc}\">{n_esc}</a></h2></div><div>{transition}</div></div><p class=\"mono-wrap\"><strong>Factors:</strong> {factors_expr}</p><p><strong>Methods:</strong> {methods_html}</p></section>",
+                    format_utc_date(item.completed_at)
+                ));
+            }
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recent Completions — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Recent Completions</h1>
+    </div>
+    <a class="pill" href="../v1/factordb/completions">JSON</a>
+  </header>
+  {cards}
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_collections_index_html(&self) -> String {
+        let mut cards = String::new();
+        for col in COLLECTIONS {
+            let slug = html_escape(col.slug);
+            let title = html_escape(col.title);
+            let desc = html_escape(col.description);
+            cards.push_str(&format!(
+                "<section class=\"panel\"><h2><a href=\"collections/{slug}\">{title}</a></h2><p class=\"muted\">{desc} ({} entries)</p></section>",
+                col.entries.len()
+            ));
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collections — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Curated Collections</h1>
+    </div>
+    <a class="pill" href="completions">Completions</a>
+  </header>
+  {cards}
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_collection_html(&self, slug: &str) -> Result<String, MathError> {
+        let col = COLLECTIONS
+            .iter()
+            .find(|c| c.slug.eq_ignore_ascii_case(slug.trim()))
+            .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown collection"))?;
+
+        let mut rows = String::new();
+        for (label, n_str, note) in col.entries {
+            let res = self.lookup(n_str)?;
+            let st = status_label(res.record.status);
+            let n_esc = html_escape(&res.record.n);
+            let n_short = if res.record.n.len() > 36 {
+                format!(
+                    "{}…{}",
+                    &res.record.n[..16],
+                    &res.record.n[res.record.n.len() - 14..]
+                )
+            } else {
+                res.record.n.clone()
+            };
+            let stored = if res.cached { "yes" } else { "no" };
+            rows.push_str(&format!(
+                "<tr><td><strong>{}</strong></td><td><a href=\"../{n_esc}\">{}</a></td><td>{}d</td><td><span class=\"badge badge-{st}\">{st}</span></td><td>{stored}</td><td class=\"muted\">{}</td></tr>",
+                html_escape(label),
+                html_escape(&n_short),
+                res.record.digits,
+                html_escape(note)
+            ));
+        }
+
+        let title = html_escape(col.title);
+        let desc = html_escape(col.description);
+        Ok(format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title} — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../collections">← All Collections</a>
+      <h1>{title}</h1>
+      <p class="muted">{desc}</p>
+    </div>
+    <a class="pill" href="../../factordb">Index</a>
+  </header>
+  <section class="panel">
+    <table>
+      <thead><tr><th>Label</th><th>Number</th><th>Digits</th><th>Status</th><th>Cached</th><th>Note</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"#
+        ))
     }
 
     pub fn render_methods_html(&self) -> String {
@@ -1441,6 +1681,73 @@ fn render_timeline_rows(rec: &NumberRecord) -> String {
     rows
 }
 
+struct CollectionDef {
+    slug: &'static str,
+    title: &'static str,
+    description: &'static str,
+    entries: &'static [(&'static str, &'static str, &'static str)],
+}
+
+const COLLECTIONS: &[CollectionDef] = &[
+    CollectionDef {
+        slug: "mersenne",
+        title: "Mersenne Numbers (2^p - 1)",
+        description: "Classic prime and composite Mersenne numbers",
+        entries: &[
+            ("M11", "2047", "23 * 89 (smallest composite M_p, p prime)"),
+            ("M13", "8191", "Prime"),
+            ("M17", "131071", "Prime"),
+            ("M19", "524287", "Prime"),
+            ("M23", "8388607", "47 * 178481"),
+            ("M29", "536870911", "233 * 1103 * 2089"),
+            ("M31", "2147483647", "Euler's 8th Mersenne prime"),
+            ("M61", "2305843009213693951", "9th Mersenne prime"),
+            ("M67", "147573952589676412927", "Cole 1903: 193707721 * 761838257287"),
+            ("M89", "618970019642690137449562111", "10th Mersenne prime"),
+            ("M107", "162259276829213363391578010288127", "11th Mersenne prime"),
+            ("M127", "170141183460469231731687303715884105727", "Lucas 1876: 39-digit Mersenne prime"),
+        ],
+    },
+    CollectionDef {
+        slug: "rsa",
+        title: "RSA Challenge & Educational Semiprimes",
+        description: "Historic RSA Factoring Challenge numbers and lab test semiprimes",
+        entries: &[
+            ("Lab-4d", "8051", "83 * 97 (Fermat demo)"),
+            ("Lab-13d", "1000036000099", "1000003 * 1000033"),
+            ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139", "100-digit RSA Challenge semiprime (factored 1991)"),
+        ],
+    },
+    CollectionDef {
+        slug: "fermat",
+        title: "Fermat Numbers (2^(2^k) + 1)",
+        description: "First eight Fermat numbers F0 through F7",
+        entries: &[
+            ("F0", "3", "Prime"),
+            ("F1", "5", "Prime"),
+            ("F2", "17", "Prime"),
+            ("F3", "257", "Prime"),
+            ("F4", "65537", "Largest known Fermat prime"),
+            ("F5", "4294967297", "Euler 1732: 641 * 6700417"),
+            ("F6", "18446744073709551617", "Landry 1880: 274177 * 67280421310721"),
+            ("F7", "340282366920938463463374607431768211457", "Morrison & Brillhart 1970 (CFRAC)"),
+        ],
+    },
+    CollectionDef {
+        slug: "cunningham",
+        title: "Cunningham Project Selections",
+        description: "Selected b^n +/- 1 and related algebraic composites",
+        entries: &[
+            ("2^32 - 1", "4294967295", "3 * 5 * 17 * 257 * 65537"),
+            ("2^64 + 1", "18446744073709551617", "F6"),
+            ("2^96 + 1", "79228162514264337593543950337", "Algebraic + aurifeuillean factors"),
+            ("10^12 + 1", "1000000000001", "73 * 137 * 99990001"),
+            ("10^18 - 1", "999999999999999999", "Repunit R18 * 9"),
+            ("10^25 + 7", "10000000000000000000000007", "26-digit composite cofactor"),
+        ],
+    },
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1597,5 +1904,20 @@ mod tests {
         assert_eq!(store.random_record_n().as_deref(), Some("1000036000099"));
         let cf_html = store.render_partially_factored_html();
         assert!(cf_html.contains("Partially Factored (CF)"));
+
+        let completions = store.completions(10);
+        assert_eq!(completions.len(), 1);
+        assert_eq!(completions[0].n, "1000036000099");
+        let completions_html = store.render_completions_html(10);
+        assert!(completions_html.contains("Recent Completions"));
+        assert!(completions_html.contains("1000036000099"));
+
+        let cols_html = store.render_collections_index_html();
+        assert!(cols_html.contains("Curated Collections"));
+        let mersenne_html = store.render_collection_html("mersenne").unwrap();
+        assert!(mersenne_html.contains("M127"));
+        let rsa_html = store.render_collection_html("rsa").unwrap();
+        assert!(rsa_html.contains("RSA-100"));
+        assert!(store.render_collection_html("unknown").is_err());
     }
 }
