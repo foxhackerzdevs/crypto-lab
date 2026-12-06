@@ -1625,9 +1625,13 @@ impl FactorDbStore {
         let stats = self.stats();
         struct LessonDef<'a> {
             title: &'a str,
+            difficulty: &'a str,
             body: &'a str,
+            challenge_prompt: &'a str,
+            answer_text: &'a str,
+            answer_cmd: Option<&'a str>,
             exercise_cmd: &'a str,
-            exercise_hint: &'a str,
+            exercise_hint: Option<&'a str>,
             next_lesson: Option<(&'a str, &'a str)>,
             topic_href: &'a str,
             topic_lbl: &'a str,
@@ -1638,9 +1642,13 @@ impl FactorDbStore {
         let lessons = [
             LessonDef {
                 title: "1. Semiprimes",
+                difficulty: "★☆☆☆☆ Introductory",
                 body: "A semiprime is a natural number equal to the product of two primes n = p * q. Balancing p and q to be large and roughly equal in size makes factoring n hard—forming the basis of RSA moduli.",
+                challenge_prompt: "Factor 8051.",
+                answer_text: "8051 = 83 × 97",
+                answer_cmd: Some("foxmath lookup 8051 --tree"),
                 exercise_cmd: "foxmath lookup 8051 --tree",
-                exercise_hint: "Factor 8051 into two 2-digit primes and check which method discovered them.",
+                exercise_hint: Some("Factor 8051 into two 2-digit primes and check which method discovered them."),
                 next_lesson: Some(("#step-2", "2. Prime Testing")),
                 topic_href: "topics/rsa",
                 topic_lbl: "RSA Topic",
@@ -1653,9 +1661,13 @@ impl FactorDbStore {
             },
             LessonDef {
                 title: "2. Prime Testing",
+                difficulty: "★★☆☆☆ Easy",
                 body: "Before attempting factorisation, primality tests distinguish proven primes (P, deterministic Miller-Rabin below 3.3e24), probable primes (PRP above 64 bits), and composites (C).",
-                exercise_cmd: "foxmath lookup 9999999967",
-                exercise_hint: "Compare the status of 9999999967 (P) against 170141183460469231731687303715884105727 (PRP).",
+                challenge_prompt: "Determine whether 561 is prime.",
+                answer_text: "561 is composite. It is the smallest Carmichael number (561 = 3 × 11 × 17).",
+                answer_cmd: Some("foxmath isprime 561"),
+                exercise_cmd: "foxmath isprime 561",
+                exercise_hint: Some("Compare the status of 9999999967 (P) against 170141183460469231731687303715884105727 (PRP), or test 561 directly."),
                 next_lesson: Some(("#step-3", "3. Fermat Numbers")),
                 topic_href: "topics/mersenne",
                 topic_lbl: "Mersenne & Lucas-Lehmer",
@@ -1668,9 +1680,13 @@ impl FactorDbStore {
             },
             LessonDef {
                 title: "3. Fermat Numbers",
+                difficulty: "★★☆☆☆ Easy",
                 body: "Fermat numbers F_k = 2^(2^k) + 1 grow double-exponentially. F0 through F4 are prime, Euler factored F5 = 641 * 6700417 in 1732, and no prime Fermat number above F4 = 65537 is known.",
+                challenge_prompt: "Which famous mathematician discovered a factor of F5?",
+                answer_text: "Leonhard Euler. 641 divides F5 = 2^32 + 1.",
+                answer_cmd: None,
                 exercise_cmd: "foxmath lookup 4294967297 --tree",
-                exercise_hint: "Read the Historical Notes on F5 to see why Euler's modular divisor theorem ruled out primality.",
+                exercise_hint: Some("Read the Historical Notes on F5 to see why Euler's modular divisor theorem ruled out primality."),
                 next_lesson: Some(("#step-4", "4. Mersenne Primes")),
                 topic_href: "topics/fermat",
                 topic_lbl: "Fermat Topic",
@@ -1683,9 +1699,13 @@ impl FactorDbStore {
             },
             LessonDef {
                 title: "4. Mersenne Primes",
+                difficulty: "★★★☆☆ Intermediate",
                 body: "A Mersenne prime has the form M_p = 2^p - 1. Only prime exponents p can yield primes, and by the Euclid-Euler theorem every Mersenne prime corresponds to an even perfect number 2^(p-1)(2^p - 1).",
+                challenge_prompt: "Visit the M127 record page. Why is M127 historically significant?",
+                answer_text: "M127 was one of the largest known primes of its era and held the prime record for 75 years (Lucas, 1876).",
+                answer_cmd: None,
                 exercise_cmd: "foxmath lookup 170141183460469231731687303715884105727",
-                exercise_hint: "Visit the Mersenne collection and compare composite M67 with prime M127.",
+                exercise_hint: Some("Visit the Mersenne collection and compare composite M67 with prime M127."),
                 next_lesson: Some(("#step-5", "5. Pollard p - 1")),
                 topic_href: "topics/mersenne",
                 topic_lbl: "Mersenne Topic",
@@ -1698,9 +1718,13 @@ impl FactorDbStore {
             },
             LessonDef {
                 title: "5. Pollard p - 1",
+                difficulty: "★★★☆☆ Intermediate",
                 body: "Pollard's p - 1 method detects prime factors p | n whenever p - 1 is B-smooth. Computing a^M mod n for M = lcm(1..B) yields a^M = 1 (mod p), so gcd(a^M - 1, n) exposes p. Lenstra's ECM generalizes this idea to random elliptic curves.",
+                challenge_prompt: "Which method completed the factorisation of F6?",
+                answer_text: "Pollard p−1. See the Record Story for F6.",
+                answer_cmd: None,
                 exercise_cmd: "foxmath lookup 18446744073709551617 --tree",
-                exercise_hint: "Read the Record Story on F6 and identify the discovery method responsible for the factorisation.",
+                exercise_hint: Some("Read the Record Story on F6 and identify the discovery method responsible for the factorisation."),
                 next_lesson: Some(("#step-6", "6. Quadratic Sieve")),
                 topic_href: "topics/pollard-p1",
                 topic_lbl: "Pollard p - 1 Topic",
@@ -1713,9 +1737,13 @@ impl FactorDbStore {
             },
             LessonDef {
                 title: "6. Quadratic Sieve",
+                difficulty: "★★★★☆ Advanced",
                 body: "The Quadratic Sieve (and MPQS) collects smooth values of (x + ceil(sqrt(n)))^2 - n over a factor base of small primes, then uses linear algebra mod 2 to build a congruence of squares X^2 = Y^2 (mod n).",
+                challenge_prompt: "What is the largest factor currently attributed to QS in the Method Leaderboard?",
+                answer_text: "The 60-digit factor from RSA-120. Visit Topics → Quadratic Sieve.",
+                answer_cmd: None,
                 exercise_cmd: "foxmath lookup 1000000000001 --tree",
-                exercise_hint: "Check the Method Leaderboard Statistics on the QS topic page to see the largest factor found.",
+                exercise_hint: Some("Check the Method Leaderboard Statistics on the QS topic page to see the largest factor found."),
                 next_lesson: Some(("#step-7", "7. RSA Challenge Numbers")),
                 topic_href: "topics/qs",
                 topic_lbl: "Quadratic Sieve Topic",
@@ -1728,9 +1756,13 @@ impl FactorDbStore {
             },
             LessonDef {
                 title: "7. RSA Challenge Numbers",
+                difficulty: "★★★★★ Challenge",
                 body: "Published from 1991 onward, the RSA Factoring Challenge benchmarked integer factorisation from 100 digits through 129 digits and beyond—driving MPQS, distributed Internet computation, and the General Number Field Sieve.",
+                challenge_prompt: "Compare RSA-100 and RSA-129. Which contains larger prime factors?",
+                answer_text: "RSA-129. Its factors are larger because the challenge number itself is larger (129 digits versus 100 digits).",
+                answer_cmd: None,
                 exercise_cmd: "foxmath lookup 114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541 --tree",
-                exercise_hint: "Compare RSA-100 (qs) and RSA-129 (mpqs) and inspect their Discovery Timelines.",
+                exercise_hint: Some("Compare RSA-100 (qs) and RSA-129 (mpqs) and inspect their Discovery Timelines."),
                 next_lesson: None,
                 topic_href: "topics/rsa",
                 topic_lbl: "RSA Topic",
@@ -1763,21 +1795,37 @@ impl FactorDbStore {
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
-            let next_link = match lesson.next_lesson {
+            let completion_footer = match lesson.next_lesson {
                 Some((href, lbl)) => format!(
-                    "<a class=\"pill\" href=\"{}\">Next Lesson: {}</a>",
+                    "<div class=\"lesson-complete\"><strong>✓ Lesson Complete</strong><span><span class=\"muted\">Next:</span> <a class=\"pill\" href=\"{}\">{} &rarr;</a></span></div>",
                     html_escape(href),
                     html_escape(lbl)
                 ),
-                None => "<a class=\"pill\" href=\"#where-next\">Where Next? ↓</a>".to_string(),
+                None => "<div class=\"lesson-complete\"><div><strong>🎓 Curriculum Complete</strong> <span class=\"muted\">Recommended Exploration:</span></div><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"highlights\">Highlights</a><a class=\"pill\" href=\"dashboard\">Dashboard</a><a class=\"pill\" href=\"methods\">Methods</a><a class=\"pill\" href=\"collections/rsa\">RSA Collection</a><a class=\"pill\" href=\"#where-next\">Featured Records</a></div></div>".to_string(),
+            };
+            let hint_html = match lesson.exercise_hint {
+                Some(hint) => format!(
+                    "<p class=\"muted\" style=\"margin:0.25rem 0 0.75rem;\">Hint: {}</p>",
+                    html_escape(hint)
+                ),
+                None => String::new(),
+            };
+            let answer_cmd_html = match lesson.answer_cmd {
+                Some(cmd) => format!(
+                    "<p class=\"muted\" style=\"margin:0.4rem 0 0.2rem;\">Try:</p><pre class=\"tree\">{}</pre>",
+                    html_escape(cmd)
+                ),
+                None => String::new(),
             };
             cards.push_str(&format!(
-                "<section id=\"step-{step}\" class=\"panel\"><span class=\"muted\">Lesson {step} of {}</span><h2>{}</h2><p>{}</p><div style=\"border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.75rem;\"><strong>Try It Yourself</strong><pre class=\"tree\" style=\"margin:0.4rem 0;\">{}</pre><p class=\"muted\" style=\"margin:0.25rem 0 0.75rem;\">Hint: {}</p></div><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{}\">{}</a><a class=\"pill\" href=\"{}\">{}</a>{ex_links}{next_link}</div></section>",
+                "<section id=\"step-{step}\" class=\"panel\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.25rem;\"><span class=\"muted\">Lesson {step} of {}</span><span class=\"badge difficulty-badge\">Difficulty: {}</span></div><h2>{}</h2><p>{}</p><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p>{answer_cmd_html}</div></details></div><div style=\"border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.75rem;\"><strong>Try It Yourself</strong><pre class=\"tree\" style=\"margin:0.4rem 0;\">{}</pre>{hint_html}</div><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;\"><a class=\"pill\" href=\"{}\">{}</a><a class=\"pill\" href=\"{}\">{}</a>{ex_links}</div>{completion_footer}</section>",
                 lessons.len(),
+                html_escape(lesson.difficulty),
                 html_escape(lesson.title),
                 html_escape(lesson.body),
+                html_escape(lesson.challenge_prompt),
+                html_escape(lesson.answer_text),
                 html_escape(lesson.exercise_cmd),
-                html_escape(lesson.exercise_hint),
                 html_escape(lesson.topic_href),
                 html_escape(lesson.topic_lbl),
                 html_escape(lesson.col_href),
@@ -2836,6 +2884,12 @@ table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 th { color: var(--muted); font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; font-size: 0.82rem; }
 .badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--border); }
+.difficulty-badge { color: var(--muted); font-weight: 600; }
+.challenge-box { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 0.85rem 1rem; margin: 0.85rem 0; background: rgba(88, 166, 255, 0.05); }
+details.reveal { margin-top: 0.5rem; }
+details.reveal summary { cursor: pointer; font-weight: 600; color: var(--accent); user-select: none; }
+details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed var(--border); }
+.lesson-complete { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: 0.9rem; font-size: 0.92rem; }
 "#;
 
 fn render_timeline_rows(rec: &NumberRecord) -> String {
@@ -3367,6 +3421,15 @@ mod tests {
         assert!(learn_html.contains("7. RSA Challenge Numbers"));
         assert!(learn_html.contains("Lesson 1 of 7"));
         assert!(learn_html.contains("Try It Yourself"));
+        assert!(learn_html.contains("Challenge"));
+        assert!(learn_html.contains("Difficulty: ★☆☆☆☆ Introductory"));
+        assert!(learn_html.contains("Difficulty: ★★★★★ Challenge"));
+        assert!(learn_html.contains("<details class=\"reveal\"><summary>Reveal Answer</summary>"));
+        assert!(learn_html.contains("8051 = 83 × 97"));
+        assert!(learn_html.contains("foxmath isprime 561"));
+        assert!(learn_html.contains("✓ Lesson Complete"));
+        assert!(learn_html.contains("🎓 Curriculum Complete"));
+        assert!(learn_html.contains("Recommended Exploration:"));
         assert!(learn_html.contains("Where Next?"));
         assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
