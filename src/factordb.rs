@@ -1801,7 +1801,7 @@ impl FactorDbStore {
                     html_escape(href),
                     html_escape(lbl)
                 ),
-                None => "<div class=\"lesson-complete\"><div><strong>🎓 Curriculum Complete</strong> <span class=\"muted\">Recommended Exploration:</span></div><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"highlights\">Highlights</a><a class=\"pill\" href=\"dashboard\">Dashboard</a><a class=\"pill\" href=\"methods\">Methods</a><a class=\"pill\" href=\"collections/rsa\">RSA Collection</a><a class=\"pill\" href=\"#where-next\">Featured Records</a></div></div>".to_string(),
+                None => "<div class=\"lesson-complete\"><div><strong>🎓 Curriculum Complete</strong> <span class=\"muted\">Recommended Exploration:</span></div><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"learn/advanced\">Advanced Track &rarr;</a><a class=\"pill\" href=\"highlights\">Highlights</a><a class=\"pill\" href=\"dashboard\">Dashboard</a><a class=\"pill\" href=\"methods\">Methods</a><a class=\"pill\" href=\"collections/rsa\">RSA Collection</a><a class=\"pill\" href=\"#where-next\">Featured Records</a></div></div>".to_string(),
             };
             let hint_html = match lesson.exercise_hint {
                 Some(hint) => format!(
@@ -1849,7 +1849,10 @@ impl FactorDbStore {
       <h1>Learn Number Theory</h1>
       <p class="muted">A 7-step guided path from semiprimes and primality testing to RSA-129</p>
     </div>
-    <a class="pill" href="topics">All Topics</a>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="learn/advanced">Advanced Track &rarr;</a>
+      <a class="pill" href="topics">All Topics</a>
+    </div>
   </header>
   <section class="stats-grid">
     <div class="card"><span class="label">Lessons</span><strong>{}</strong></div>
@@ -1866,6 +1869,7 @@ impl FactorDbStore {
     <h2>Where Next?</h2>
     <p class="muted">Continue exploring the FactorDB knowledge graph across analytics, collections, and featured historical records:</p>
     <p><strong>Explore:</strong>
+      <a class="pill" href="learn/advanced">Advanced Track</a>
       <a class="pill" href="highlights">Highlights</a>
       <a class="pill" href="dashboard">Dashboard</a>
       <a class="pill" href="collections">Collections</a>
@@ -1879,6 +1883,243 @@ impl FactorDbStore {
       <a class="pill" href="170141183460469231731687303715884105727">M127</a>
     </p>
   </section>
+</main>
+</body>
+</html>"#,
+            lessons.len(),
+            COLLECTIONS.len(),
+            stats.records
+        )
+    }
+
+    pub fn render_learn_advanced_html(&self) -> String {
+        let stats = self.stats();
+        struct AdvLesson<'a> {
+            title: &'a str,
+            difficulty: &'a str,
+            why: &'a str,
+            succeeds: &'a str,
+            fails: &'a str,
+            challenge_prompt: &'a str,
+            answer_text: &'a str,
+            answer_cmd: Option<&'a str>,
+            exercise_cmd: &'a str,
+            exercise_hint: &'a str,
+            next_lesson: Option<(&'a str, &'a str)>,
+            links: &'a [(&'a str, &'a str)],
+        }
+        let lessons = [
+            AdvLesson {
+                title: "1. Pollard Rho",
+                difficulty: "★★☆☆☆ Easy",
+                why: "Iterates a pseudo-random polynomial map x_{i+1} = x_i^2 + c (mod n) and uses Floyd/Brent cycle detection with batched gcd(|x - y|, n) to spot collisions modulo an unknown prime factor p.",
+                succeeds: "Detects small-to-medium prime factors in O(sqrt(p)) steps with O(1) memory, making it the default fast first-pass splitter for unbalanced composites.",
+                fails: "Stalls on balanced semiprimes whose smallest prime factor exceeds ~25 digits, because O(sqrt(p)) iterations become infeasible.",
+                challenge_prompt: "Split the 13-digit semiprime 1000036000099 using Pollard rho.",
+                answer_text: "1000036000099 = 1000003 × 1000033",
+                answer_cmd: Some("foxmath factor 1000036000099"),
+                exercise_cmd: "foxmath lookup 1000036000099 --tree",
+                exercise_hint: "Compare the two 7-digit factors and note how tiny sqrt(p) is compared to sqrt(n).",
+                next_lesson: Some(("#adv-2", "2. Pollard p - 1 Deep Dive")),
+                links: &[
+                    ("Method: pollard", "../method/pollard"),
+                    ("RSA Collection", "../collections/rsa"),
+                    ("Featured: Lab-13d", "../1000036000099"),
+                ],
+            },
+            AdvLesson {
+                title: "2. Pollard p - 1 Deep Dive",
+                difficulty: "★★★☆☆ Intermediate",
+                why: "By Fermat's Little Theorem, if p - 1 divides M = lcm(1..B), then a^M = 1 (mod p), so gcd(a^M - 1, n) reveals p. Stage 2 extends Stage 1 to catch one prime factor of p - 1 up to B2.",
+                succeeds: "Factors numbers of any bit length instantaneously whenever p - 1 is B1-smooth (or B1-smooth plus one prime <= B2), such as F6 and M29.",
+                fails: "Fails completely when p - 1 contains two large primes or a single prime above B2, which is why safe primes p = 2q + 1 resist p - 1.",
+                challenge_prompt: "What smoothness property of p - 1 allowed Pollard p - 1 to split F6?",
+                answer_text: "274177 - 1 = 274176 = 2^8 × 3^2 × 7 × 17, which is 17-smooth (every prime factor of p - 1 is <= 17).",
+                answer_cmd: Some("foxmath pm1 18446744073709551617"),
+                exercise_cmd: "foxmath lookup 18446744073709551617 --tree",
+                exercise_hint: "Run foxmath pm1 on F6 and notice how small the smoothness bound B1 needs to be.",
+                next_lesson: Some(("#adv-3", "3. Lenstra ECM")),
+                links: &[
+                    ("Topic: Pollard p - 1", "../topics/pollard-p1"),
+                    ("Method: pm1", "../method/pm1"),
+                    ("Featured: F6", "../18446744073709551617"),
+                ],
+            },
+            AdvLesson {
+                title: "3. Lenstra ECM",
+                difficulty: "★★★☆☆ Intermediate",
+                why: "Replaces the fixed multiplicative group (Z/pZ)* (order p - 1) with random elliptic curves E(F_p) whose group orders #E(F_p) vary over the Hasse interval [p + 1 - 2*sqrt(p), p + 1 + 2*sqrt(p)].",
+                succeeds: "If one curve fails because #E(F_p) isn't smooth, trying another curve gives a fresh random group order—making ECM the champion for 15-to-55-digit factors inside huge integers.",
+                fails: "Complexity depends on the smallest prime factor p; on balanced RSA moduli where p ≈ sqrt(n), ECM is slower than Quadratic Sieve or GNFS.",
+                challenge_prompt: "Why can ECM factor a number when Pollard p - 1 fails on the exact same modulus?",
+                answer_text: "Pollard p - 1 is stuck with the single group order p - 1, whereas ECM samples new random curves until one has a B1-smooth group order #E(F_p).",
+                answer_cmd: Some("foxmath ecm 1042387 --b1 50 --curves 20"),
+                exercise_cmd: "foxmath ecm 1042387",
+                exercise_hint: "Inspect the ECM topic page and compare curve-based discovery against p - 1.",
+                next_lesson: Some(("#adv-4", "4. SQUFOF")),
+                links: &[
+                    ("Topic: Lenstra ECM", "../topics/ecm"),
+                    ("Method: ecm", "../method/ecm"),
+                    ("Featured: M67", "../147573952589676412927"),
+                ],
+            },
+            AdvLesson {
+                title: "4. SQUFOF",
+                difficulty: "★★★☆☆ Intermediate",
+                why: "Shanks's Square Forms Factorization walks the principal cycle of indefinite binary quadratic forms of discriminant D = kN until it hits a square form, then takes an inverse square root and walks backward to an ambiguous form exposing a factor.",
+                succeeds: "Runs in O(N^(1/4)) using tiny coefficients bounded by 2*sqrt(D), making it blazing fast on 40-to-60-bit composites with zero factor-base memory.",
+                fails: "Cannot factor perfect squares, may fail if a multiplier k hits a trivial ambiguous form (requiring a multiplier retry), and scales worse than subexponential sieves beyond ~70 bits.",
+                challenge_prompt: "Use SQUFOF to split 8051 and explain why its intermediate arithmetic stays small.",
+                answer_text: "8051 = 83 × 97. Reduced quadratic forms keep coefficients bounded near sqrt(kN), avoiding multiprecision arithmetic.",
+                answer_cmd: Some("foxmath squfof 8051"),
+                exercise_cmd: "foxmath squfof 1000036000099",
+                exercise_hint: "Try SQUFOF on both 4-digit and 13-digit semiprimes and compare its speed to trial division.",
+                next_lesson: Some(("#adv-5", "5. Dixon's Method")),
+                links: &[
+                    ("Method: squfof", "../method/squfof"),
+                    ("RSA Collection", "../collections/rsa"),
+                    ("Featured: Lab-4d", "../8051"),
+                ],
+            },
+            AdvLesson {
+                title: "5. Dixon's Method",
+                difficulty: "★★★★☆ Advanced",
+                why: "Generates random squares x^2 mod n, retains those that factor completely over a small prime factor base B, and solves a linear system over GF(2) on exponent parity vectors to obtain X^2 = Y^2 (mod n).",
+                succeeds: "Cleanly demonstrates the congruence-of-squares framework that powers both Quadratic Sieve and GNFS on small-to-medium inputs.",
+                fails: "Random residues x^2 mod n are roughly of size n, so the probability of B-smoothness drops rapidly above ~40 bits without Quadratic Sieve's polynomial structure.",
+                challenge_prompt: "What happens when gcd(X - Y, n) equals 1 or n after GF(2) elimination?",
+                answer_text: "That dependency produces a trivial factorization, so you try another vector from the GF(2) nullspace.",
+                answer_cmd: Some("foxmath dixon 8051"),
+                exercise_cmd: "foxmath dixon 1042387",
+                exercise_hint: "Compare Dixon's random x^2 mod n sampling against Quadratic Sieve's sieving polynomial.",
+                next_lesson: Some(("#adv-6", "6. Quadratic Sieve Internals")),
+                links: &[
+                    ("Method: dixon", "../method/dixon"),
+                    ("Topic: Quadratic Sieve", "../topics/qs"),
+                    ("Featured: Lab-13d", "../1000036000099"),
+                ],
+            },
+            AdvLesson {
+                title: "6. Quadratic Sieve Internals",
+                difficulty: "★★★★☆ Advanced",
+                why: "Evaluates Q(x) = (x + ceil(sqrt(n)))^2 - n ≈ 2x*sqrt(n), which is O(sqrt(n)) rather than O(n), and uses sieve-array log subtraction across prime progressions plus MPQS multiple polynomials.",
+                succeeds: "Dominates general-purpose factorization from ~50 bits up to ~110-120 decimal digits (factoring RSA-100, RSA-110, RSA-120, and RSA-129).",
+                fails: "Above ~110-120 digits, GNFS beats QS/MPQS because number-field norms shrink faster than Q(x) ≈ sqrt(n); RSA-130 crossed that crossover.",
+                challenge_prompt: "Which RSA Challenge milestone marked the crossover from MPQS to GNFS?",
+                answer_text: "RSA-130 (1996) was factored with GNFS, whereas RSA-129 (1994) was the landmark MPQS triumph.",
+                answer_cmd: Some("foxmath qs 1000036000099"),
+                exercise_cmd: "foxmath lookup 1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557",
+                exercise_hint: "Inspect RSA-130 alongside RSA-100 and RSA-129 in the RSA collection and QS topic.",
+                next_lesson: Some(("#adv-7", "7. RSA Challenge Numbers in Practice")),
+                links: &[
+                    ("Topic: Quadratic Sieve", "../topics/qs"),
+                    ("Method: qs", "../method/qs"),
+                    ("Featured: RSA-130", "../1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
+                ],
+            },
+            AdvLesson {
+                title: "7. RSA Challenge Numbers in Practice",
+                difficulty: "★★★★★ Challenge",
+                why: "Balanced RSA semiprimes n = p * q are chosen so neither p - 1 nor p + 1 is smooth and p ≈ q ≈ sqrt(n), neutralizing rho, p - 1, ECM, and SQUFOF simultaneously.",
+                succeeds: "Subexponential sieves (MPQS for RSA-100..129, GNFS for RSA-130, RSA-140, and RSA-150) succeed by aggregating thousands of smooth relations across distributed clusters.",
+                fails: "As modulus size grows from 130 to 150 digits (430 to 496 bits) and onward to 2048-bit keys, GNFS subexponential cost outpaces practical computation.",
+                challenge_prompt: "In the RSA collection, which algorithm factored RSA-130, RSA-140, and RSA-150?",
+                answer_text: "The General Number Field Sieve (GNFS), used in 1996 (RSA-130), 1999 (RSA-140), and 2004 (RSA-150).",
+                answer_cmd: None,
+                exercise_cmd: "foxmath lookup 155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683",
+                exercise_hint: "Browse the RSA Collection to trace the full progression from RSA-100 through RSA-150.",
+                next_lesson: None,
+                links: &[
+                    ("Topic: RSA", "../topics/rsa"),
+                    ("RSA Collection", "../collections/rsa"),
+                    ("Featured: RSA-140", "../21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
+                    ("Featured: RSA-150", "../155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683"),
+                ],
+            },
+        ];
+
+        let mut toc = String::new();
+        let mut cards = String::new();
+        for (idx, lesson) in lessons.iter().enumerate() {
+            let step = idx + 1;
+            toc.push_str(&format!(
+                "<a class=\"pill\" href=\"#adv-{step}\">{}</a> ",
+                html_escape(lesson.title)
+            ));
+            let links_html: String = lesson
+                .links
+                .iter()
+                .map(|(lbl, href)| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(href),
+                        html_escape(lbl)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let answer_cmd_html = match lesson.answer_cmd {
+                Some(cmd) => format!(
+                    "<p class=\"muted\" style=\"margin:0.4rem 0 0.2rem;\">Try:</p><pre class=\"tree\">{}</pre>",
+                    html_escape(cmd)
+                ),
+                None => String::new(),
+            };
+            let completion_footer = match lesson.next_lesson {
+                Some((href, lbl)) => format!(
+                    "<div class=\"lesson-complete\"><strong>✓ Lesson Complete</strong><span><span class=\"muted\">Next:</span> <a class=\"pill\" href=\"{}\">{} &rarr;</a></span></div>",
+                    html_escape(href),
+                    html_escape(lbl)
+                ),
+                None => "<div class=\"lesson-complete\"><div><strong>🎓 Advanced Track Complete</strong> <span class=\"muted\">Recommended Exploration:</span></div><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"../learn\">Foundations Track</a><a class=\"pill\" href=\"../highlights\">Highlights</a><a class=\"pill\" href=\"../dashboard\">Dashboard</a><a class=\"pill\" href=\"../methods\">Methods</a><a class=\"pill\" href=\"../collections/rsa\">RSA Collection</a></div></div>".to_string(),
+            };
+            cards.push_str(&format!(
+                "<section id=\"adv-{step}\" class=\"panel\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.25rem;\"><span class=\"muted\">Advanced Lesson {step} of {}</span><span class=\"badge difficulty-badge\">Difficulty: {}</span></div><h2>{}</h2><p><strong>Why it works:</strong> {}</p><p><strong>When it succeeds:</strong> {}</p><p><strong>When it fails:</strong> {}</p><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p>{answer_cmd_html}</div></details></div><div style=\"border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.75rem;\"><strong>Try It Yourself</strong><pre class=\"tree\" style=\"margin:0.4rem 0;\">{}</pre><p class=\"muted\" style=\"margin:0.25rem 0 0.75rem;\">Hint: {}</p></div><div style=\"display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;\">{links_html}</div>{completion_footer}</section>",
+                lessons.len(),
+                html_escape(lesson.difficulty),
+                html_escape(lesson.title),
+                html_escape(lesson.why),
+                html_escape(lesson.succeeds),
+                html_escape(lesson.fails),
+                html_escape(lesson.challenge_prompt),
+                html_escape(lesson.answer_text),
+                html_escape(lesson.exercise_cmd),
+                html_escape(lesson.exercise_hint),
+            ));
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Advanced Factoring Track — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../learn">&larr; Foundations Curriculum</a>
+      <h1>Advanced Factoring Track</h1>
+      <p class="muted">Algorithm internals, failure modes, and RSA Challenge benchmarks from Pollard Rho to GNFS</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="../learn">Foundations</a>
+      <a class="pill" href="../methods">Methods</a>
+    </div>
+  </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Advanced Lessons</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Collections</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Stored Records</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Focus</span><strong>Algorithms &amp; Limits</strong></div>
+  </section>
+  <section class="panel">
+    <h2>Advanced Syllabus</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{toc}</div>
+  </section>
+  {cards}
 </main>
 </body>
 </html>"#,
@@ -2964,14 +3205,17 @@ const TOPIC_DEFS: &[TopicDef] = &[
         title: "RSA Challenge Numbers & Semiprimes",
         summary: "How products of two large primes anchor public-key cryptography and factoring benchmarks",
         overview: "An RSA modulus n = p * q is easy to construct from two large primes p and q, yet recovering p and q from n alone is believed to be computationally infeasible once n is sufficiently large.",
-        history: "In 1991 RSA Laboratories published the RSA Factoring Challenge. From RSA-100 (1991) and RSA-110 (1992) through RSA-120 (1993) and RSA-129 (1994), these milestones drove decades of progress in Quadratic Sieve and Number Field Sieve engineering.",
+        history: "In 1991 RSA Laboratories published the RSA Factoring Challenge. From RSA-100 (1991) and RSA-110 (1992) through RSA-120 (1993) and RSA-129 (1994) using MPQS, to RSA-130 (1996), RSA-140 (1999), and RSA-150 (2004) using GNFS, these milestones drove decades of sieve engineering.",
         collections: &["rsa"],
-        methods: &["qs", "mpqs"],
+        methods: &["qs", "mpqs", "gnfs"],
         records: &[
             ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
             ("RSA-110", "35794234179725868774991807832568455403003778024228226193532908190484670252364677411513516111204504060317568667"),
             ("RSA-120", "227010481295437363334259960947493668895875336466084780038173258247009162675779735389791151574049166747880487470296548479"),
             ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
+            ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
+            ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
+            ("RSA-150", "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683"),
         ],
     },
     TopicDef {
@@ -3155,7 +3399,7 @@ const COLLECTIONS: &[CollectionDef] = &[
         slug: "rsa",
         title: "RSA Challenge & Educational Semiprimes",
         description: "Historic RSA Factoring Challenge numbers and lab test semiprimes",
-        essay: "The RSA Factoring Challenge published large semiprimes (products of two roughly equal-sized primes) to benchmark real-world integer factorization. From RSA-100 (1991) through RSA-129 (1994), these milestones chart the rise of the Quadratic Sieve and distributed collaborative computation.",
+        essay: "The RSA Factoring Challenge published large semiprimes (products of two roughly equal-sized primes) to benchmark real-world integer factorization. From RSA-100 (1991) through RSA-129 (1994) with MPQS, and RSA-130 (1996) through RSA-150 (2004) with GNFS, these milestones chart the evolution of modern sieving.",
         entries: &[
             ("Lab-4d", "8051", "83 * 97 (Fermat demo)"),
             ("Lab-13d", "1000036000099", "1000003 * 1000033"),
@@ -3163,6 +3407,9 @@ const COLLECTIONS: &[CollectionDef] = &[
             ("RSA-110", "35794234179725868774991807832568455403003778024228226193532908190484670252364677411513516111204504060317568667", "110-digit RSA Challenge semiprime (factored 1992)"),
             ("RSA-120", "227010481295437363334259960947493668895875336466084780038173258247009162675779735389791151574049166747880487470296548479", "120-digit RSA Challenge semiprime (factored 1993)"),
             ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541", "129-digit RSA Challenge semiprime (factored 1994, MPQS)"),
+            ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557", "130-digit RSA Challenge semiprime (factored 1996, GNFS)"),
+            ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471", "140-digit RSA Challenge semiprime (factored 1999, GNFS)"),
+            ("RSA-150", "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683", "150-digit RSA Challenge semiprime (factored 2004, GNFS)"),
         ],
     },
     CollectionDef {
@@ -3431,6 +3678,15 @@ mod tests {
         assert!(learn_html.contains("🎓 Curriculum Complete"));
         assert!(learn_html.contains("Recommended Exploration:"));
         assert!(learn_html.contains("Where Next?"));
+        let adv_html = store.render_learn_advanced_html();
+        assert!(adv_html.contains("Advanced Factoring Track"));
+        assert!(adv_html.contains("1. Pollard Rho"));
+        assert!(adv_html.contains("7. RSA Challenge Numbers in Practice"));
+        assert!(adv_html.contains("Advanced Lesson 1 of 7"));
+        assert!(adv_html.contains("🎓 Advanced Track Complete"));
+        assert!(rsa_html.contains("RSA-130"));
+        assert!(rsa_html.contains("RSA-140"));
+        assert!(rsa_html.contains("RSA-150"));
         assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
