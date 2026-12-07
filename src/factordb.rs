@@ -558,21 +558,22 @@ impl FactorDbStore {
         }
     }
 
-    fn persist_locked(&self, map: &HashMap<String, NumberRecord>) {
+    fn persist_locked(&self, map: &HashMap<String, NumberRecord>) -> std::io::Result<()> {
         let Some(ref path) = self.snapshot_path else {
-            return;
+            return Ok(());
         };
         if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
         }
         let mut records: Vec<&NumberRecord> = map.values().collect();
         records.sort_by(|a, b| a.n.cmp(&b.n));
-        if let Ok(json) = serde_json::to_string_pretty(&records) {
-            let tmp = path.with_extension("json.tmp");
-            if fs::write(&tmp, json).is_ok() {
-                let _ = fs::rename(&tmp, path);
-            }
-        }
+        let json = serde_json::to_string_pretty(&records).map_err(std::io::Error::other)?;
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, json)?;
+        fs::rename(&tmp, path)?;
+        Ok(())
     }
 
     fn insert_bounded(&self, map: &mut HashMap<String, NumberRecord>, rec: NumberRecord) {
@@ -586,7 +587,9 @@ impl FactorDbStore {
             }
         }
         map.insert(rec.n.clone(), rec);
-        self.persist_locked(map);
+        if let Err(err) = self.persist_locked(map) {
+            eprintln!("factordb persistence failed: {err}");
+        }
     }
 
     pub fn lookup(&self, raw_n: &str) -> Result<LookupResponse, MathError> {
@@ -3961,5 +3964,37 @@ mod tests {
         assert_eq!(p6, None);
 
         let _ = fs::remove_dir_all(&existing_dir);
+    }
+
+    #[test]
+    fn persist_locked_reports_error_when_parent_is_file_and_keeps_memory_state() {
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "crypto-lab-persist-err-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let blocker = tmp_dir.join("blocker");
+        fs::write(&blocker, b"not a directory").unwrap();
+
+        let snap_path = blocker.join("factordb.json");
+        let store = FactorDbStore::new(Some(snap_path), 100);
+
+        // Direct persist_locked call surfaces the filesystem error
+        let err = store.persist_locked(&store.records.read().unwrap());
+        assert!(err.is_err());
+
+        // In-memory store continues functioning even when persistence fails
+        let res = store
+            .submit("8051", &["83".to_string(), "97".to_string()], "fermat")
+            .unwrap();
+        assert_eq!(res.status, Status::FullyFactored);
+        let looked = store.lookup("8051").unwrap();
+        assert!(looked.cached);
+        assert_eq!(looked.record.status, Status::FullyFactored);
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 }
