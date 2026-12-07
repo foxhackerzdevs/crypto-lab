@@ -499,17 +499,45 @@ fn finalize_remaining(record: &mut NumberRecord, rem: BigUint, method: &str, ts:
 }
 
 impl FactorDbStore {
-    pub fn default_snapshot_path() -> Option<PathBuf> {
-        if let Ok(path) = std::env::var("CRYPTO_LAB_FACTORDB_PATH") {
-            if !path.trim().is_empty() {
-                return Some(PathBuf::from(path));
-            }
+    fn resolve_snapshot_path_with<F>(
+        var_lib_dir: &std::path::Path,
+        mut get_env: F,
+    ) -> Option<PathBuf>
+    where
+        F: FnMut(&str) -> Option<String>,
+    {
+        let non_empty = |v: Option<String>| -> Option<PathBuf> {
+            v.map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .map(PathBuf::from)
+        };
+        if let Some(path) = non_empty(get_env("CRYPTO_LAB_FACTORDB_PATH")) {
+            return Some(path);
         }
-        let default_dir = PathBuf::from("/var/lib/crypto-lab");
-        if default_dir.is_dir() {
-            return Some(default_dir.join("factordb.json"));
+        if var_lib_dir.is_dir() {
+            return Some(var_lib_dir.join("factordb.json"));
+        }
+        if let Some(local_app_data) = non_empty(get_env("LOCALAPPDATA")) {
+            return Some(local_app_data.join("crypto-lab").join("factordb.json"));
+        }
+        if let Some(xdg_data_home) = non_empty(get_env("XDG_DATA_HOME")) {
+            return Some(xdg_data_home.join("crypto-lab").join("factordb.json"));
+        }
+        if let Some(home) = non_empty(get_env("HOME")) {
+            return Some(
+                home.join(".local")
+                    .join("share")
+                    .join("crypto-lab")
+                    .join("factordb.json"),
+            );
         }
         None
+    }
+
+    pub fn default_snapshot_path() -> Option<PathBuf> {
+        Self::resolve_snapshot_path_with(std::path::Path::new("/var/lib/crypto-lab"), |key| {
+            std::env::var(key).ok()
+        })
     }
 
     pub fn new(snapshot_path: Option<PathBuf>, max_records: usize) -> Self {
@@ -3834,5 +3862,104 @@ mod tests {
         assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
+    }
+
+    #[test]
+    fn default_snapshot_path_precedence_order() {
+        let existing_dir = std::env::temp_dir().join(format!(
+            "crypto-lab-snap-dir-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&existing_dir).unwrap();
+        let missing_dir = existing_dir.join("missing");
+
+        let env_from = |pairs: &[(&str, &str)]| {
+            let map: HashMap<String, String> = pairs
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect();
+            move |key: &str| map.get(key).cloned()
+        };
+
+        // 1. CRYPTO_LAB_FACTORDB_PATH wins over everything else
+        let p1 = FactorDbStore::resolve_snapshot_path_with(
+            &existing_dir,
+            env_from(&[
+                ("CRYPTO_LAB_FACTORDB_PATH", "/custom/factordb.json"),
+                ("LOCALAPPDATA", "C:\\LocalAppData"),
+                ("XDG_DATA_HOME", "/xdg"),
+                ("HOME", "/home/u"),
+            ]),
+        );
+        assert_eq!(p1, Some(PathBuf::from("/custom/factordb.json")));
+
+        // 2. /var/lib/crypto-lab wins when present and override is unset/blank
+        let p2 = FactorDbStore::resolve_snapshot_path_with(
+            &existing_dir,
+            env_from(&[
+                ("CRYPTO_LAB_FACTORDB_PATH", "   "),
+                ("LOCALAPPDATA", "C:\\LocalAppData"),
+                ("XDG_DATA_HOME", "/xdg"),
+                ("HOME", "/home/u"),
+            ]),
+        );
+        assert_eq!(p2, Some(existing_dir.join("factordb.json")));
+
+        // 3. LOCALAPPDATA fallback (Windows)
+        let p3 = FactorDbStore::resolve_snapshot_path_with(
+            &missing_dir,
+            env_from(&[
+                ("LOCALAPPDATA", "C:\\LocalAppData"),
+                ("XDG_DATA_HOME", "/xdg"),
+                ("HOME", "/home/u"),
+            ]),
+        );
+        assert_eq!(
+            p3,
+            Some(
+                PathBuf::from("C:\\LocalAppData")
+                    .join("crypto-lab")
+                    .join("factordb.json")
+            )
+        );
+
+        // 4. XDG_DATA_HOME fallback (Linux desktop / Termux if set)
+        let p4 = FactorDbStore::resolve_snapshot_path_with(
+            &missing_dir,
+            env_from(&[("XDG_DATA_HOME", "/xdg"), ("HOME", "/home/u")]),
+        );
+        assert_eq!(
+            p4,
+            Some(
+                PathBuf::from("/xdg")
+                    .join("crypto-lab")
+                    .join("factordb.json")
+            )
+        );
+
+        // 5. HOME/.local/share fallback (Linux / Termux)
+        let p5 = FactorDbStore::resolve_snapshot_path_with(
+            &missing_dir,
+            env_from(&[("HOME", "/home/u")]),
+        );
+        assert_eq!(
+            p5,
+            Some(
+                PathBuf::from("/home/u")
+                    .join(".local")
+                    .join("share")
+                    .join("crypto-lab")
+                    .join("factordb.json")
+            )
+        );
+
+        // 6. None when nothing exists
+        let p6 = FactorDbStore::resolve_snapshot_path_with(&missing_dir, env_from(&[]));
+        assert_eq!(p6, None);
+
+        let _ = fs::remove_dir_all(&existing_dir);
     }
 }
