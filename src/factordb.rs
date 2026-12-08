@@ -2666,7 +2666,8 @@ impl FactorDbStore {
 
         let remaining_html = match &rec.remaining {
             Some(rem) => format!(
-                "<p><strong>Remaining cofactor ({} digits):</strong> <a href=\"{0}\">{0}</a></p>",
+                "<p><strong>Remaining cofactor ({} digits):</strong> <a href=\"{1}\">{1}</a></p>",
+                rem.len(),
                 html_escape(rem)
             ),
             None => "<p class=\"muted\">No unresolved cofactor remaining.</p>".to_string(),
@@ -3865,6 +3866,12 @@ mod tests {
         assert!(store.render_topic_html("unknown").is_err());
         assert!(rec_html.contains("Record Story"));
         assert!(rec_html.contains("Historical Notes"));
+
+        store
+            .submit("1000000000001", &["73".to_string()], "qs")
+            .unwrap();
+        let cf_rec_html = store.render_record_html("1000000000001").unwrap();
+        assert!(cf_rec_html.contains("Remaining cofactor (11 digits):"));
     }
 
     #[test]
