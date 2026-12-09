@@ -1508,81 +1508,114 @@ async fn math_perfect_post(
     handle_perfect(req)
 }
 
-fn handle_pm1(req: Pm1Request) -> Result<Json<math::PollardPm1Result>, ApiError> {
+fn cpu_math_semaphore() -> &'static tokio::sync::Semaphore {
+    static CPU_MATH_SEMAPHORE: std::sync::OnceLock<tokio::sync::Semaphore> =
+        std::sync::OnceLock::new();
+    CPU_MATH_SEMAPHORE.get_or_init(|| {
+        let permits = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2)
+            .clamp(2, 8);
+        tokio::sync::Semaphore::new(permits)
+    })
+}
+
+async fn run_cpu_bound<F, T>(f: F) -> Result<T, ApiError>
+where
+    F: FnOnce() -> Result<T, math::MathError> + Send + 'static,
+    T: Send + 'static,
+{
+    let _permit = cpu_math_semaphore()
+        .acquire()
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Worker pool closed"))?;
+    let res = tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Worker task panicked"))??;
+    Ok(res)
+}
+
+fn handle_pm1(req: Pm1Request) -> Result<(i64, Option<u64>, Option<u64>, Option<i64>), ApiError> {
     let n = req.n.ok_or(ApiError(
         StatusCode::BAD_REQUEST,
         "n is required (integer to factor >= 2)",
     ))?;
     let base = req.base.or(req.a);
-    let res = math::pollard_p_minus_1(n, req.b1, req.b2, base)?;
-    Ok(Json(res))
+    Ok((n, req.b1, req.b2, base))
 }
 
 async fn math_pm1_get(
     Query(req): Query<Pm1Request>,
 ) -> Result<Json<math::PollardPm1Result>, ApiError> {
-    handle_pm1(req)
+    let (n, b1, b2, base) = handle_pm1(req)?;
+    let res = run_cpu_bound(move || math::pollard_p_minus_1(n, b1, b2, base)).await?;
+    Ok(Json(res))
 }
 
 async fn math_pm1_post(
     Json(req): Json<Pm1Request>,
 ) -> Result<Json<math::PollardPm1Result>, ApiError> {
-    handle_pm1(req)
+    let (n, b1, b2, base) = handle_pm1(req)?;
+    let res = run_cpu_bound(move || math::pollard_p_minus_1(n, b1, b2, base)).await?;
+    Ok(Json(res))
 }
 
-fn handle_ecm(req: EcmRequest) -> Result<Json<math::EcmResult>, ApiError> {
+async fn handle_ecm(req: EcmRequest) -> Result<Json<math::EcmResult>, ApiError> {
     let n = req.n.ok_or(ApiError(
         StatusCode::BAD_REQUEST,
         "n is required (integer to factor >= 2)",
     ))?;
-    let res = math::lenstra_ecm(n, req.b1, req.b2, req.curves, req.seed)?;
+    let (b1, b2, curves, seed) = (req.b1, req.b2, req.curves, req.seed);
+    let res = run_cpu_bound(move || math::lenstra_ecm(n, b1, b2, curves, seed)).await?;
     Ok(Json(res))
 }
 
 async fn math_ecm_get(Query(req): Query<EcmRequest>) -> Result<Json<math::EcmResult>, ApiError> {
-    handle_ecm(req)
+    handle_ecm(req).await
 }
 
 async fn math_ecm_post(Json(req): Json<EcmRequest>) -> Result<Json<math::EcmResult>, ApiError> {
-    handle_ecm(req)
+    handle_ecm(req).await
 }
 
-fn handle_dixon(req: DixonRequest) -> Result<Json<math::DixonResult>, ApiError> {
+async fn handle_dixon(req: DixonRequest) -> Result<Json<math::DixonResult>, ApiError> {
     let n = req.n.ok_or(ApiError(
         StatusCode::BAD_REQUEST,
         "n is required (integer to factor >= 2)",
     ))?;
-    let res = math::dixon_factor(n, req.b, req.max_steps)?;
+    let (b, max_steps) = (req.b, req.max_steps);
+    let res = run_cpu_bound(move || math::dixon_factor(n, b, max_steps)).await?;
     Ok(Json(res))
 }
 
 async fn math_dixon_get(
     Query(req): Query<DixonRequest>,
 ) -> Result<Json<math::DixonResult>, ApiError> {
-    handle_dixon(req)
+    handle_dixon(req).await
 }
 
 async fn math_dixon_post(
     Json(req): Json<DixonRequest>,
 ) -> Result<Json<math::DixonResult>, ApiError> {
-    handle_dixon(req)
+    handle_dixon(req).await
 }
 
-fn handle_qs(req: QsRequest) -> Result<Json<math::QsResult>, ApiError> {
+async fn handle_qs(req: QsRequest) -> Result<Json<math::QsResult>, ApiError> {
     let n = req.n.ok_or(ApiError(
         StatusCode::BAD_REQUEST,
         "n is required (integer to factor >= 2)",
     ))?;
-    let res = math::qs_factor(n, req.b, req.m)?;
+    let (b, m) = (req.b, req.m);
+    let res = run_cpu_bound(move || math::qs_factor(n, b, m)).await?;
     Ok(Json(res))
 }
 
 async fn math_qs_get(Query(req): Query<QsRequest>) -> Result<Json<math::QsResult>, ApiError> {
-    handle_qs(req)
+    handle_qs(req).await
 }
 
 async fn math_qs_post(Json(req): Json<QsRequest>) -> Result<Json<math::QsResult>, ApiError> {
-    handle_qs(req)
+    handle_qs(req).await
 }
 
 #[derive(Deserialize)]
@@ -1591,25 +1624,26 @@ struct SqufofRequest {
     max_steps: Option<u64>,
 }
 
-fn handle_squfof(req: SqufofRequest) -> Result<Json<math::SqufofResult>, ApiError> {
+async fn handle_squfof(req: SqufofRequest) -> Result<Json<math::SqufofResult>, ApiError> {
     let n = req.n.ok_or(ApiError(
         StatusCode::BAD_REQUEST,
         "n is required (integer to factor >= 2)",
     ))?;
-    let res = math::squfof_factor(n, req.max_steps)?;
+    let max_steps = req.max_steps;
+    let res = run_cpu_bound(move || math::squfof_factor(n, max_steps)).await?;
     Ok(Json(res))
 }
 
 async fn math_squfof_get(
     Query(req): Query<SqufofRequest>,
 ) -> Result<Json<math::SqufofResult>, ApiError> {
-    handle_squfof(req)
+    handle_squfof(req).await
 }
 
 async fn math_squfof_post(
     Json(req): Json<SqufofRequest>,
 ) -> Result<Json<math::SqufofResult>, ApiError> {
-    handle_squfof(req)
+    handle_squfof(req).await
 }
 
 #[derive(Deserialize)]
@@ -3673,5 +3707,28 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(rec_res.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn tests_ecm_and_cpu_bound_offload() {
+        let mut tasks = Vec::new();
+        for i in 0..10 {
+            tasks.push(tokio::spawn(async move {
+                let (status, body) = json_response(
+                    Request::get(format!(
+                        "/v1/math/ecm?n=1393429&b1=50&curves=10&seed={}",
+                        42 + i
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+                )
+                .await;
+                assert_eq!(status, StatusCode::OK);
+                assert!(body["factor"].is_number() || body["factor"].is_null());
+            }));
+        }
+        for t in tasks {
+            t.await.unwrap();
+        }
     }
 }
