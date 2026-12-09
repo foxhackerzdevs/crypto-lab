@@ -1314,6 +1314,8 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="explore/which-algorithm">Wizard</a>
+      <a class="pill" href="guides">Guides</a>
       <a class="pill" href="dashboard">Dashboard</a>
     </div>
   </header>
@@ -1890,6 +1892,8 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="learn/advanced">Advanced Track &rarr;</a>
+      <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
+      <a class="pill" href="guides">Research Guides</a>
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
       <a class="pill" href="topics">All Topics</a>
@@ -1917,6 +1921,8 @@ impl FactorDbStore {
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="explore/which-algorithm">Wizard</a>
+      <a class="pill" href="guides">Guides</a>
       <a class="pill" href="dashboard">Dashboard</a>
     </div>
       <a class="pill" href="collections">Collections</a>
@@ -2158,6 +2164,8 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../learn">Foundations</a>
+      <a class="pill" href="../explore/which-algorithm">Algorithm Wizard</a>
+      <a class="pill" href="../guides">Research Guides</a>
       <a class="pill" href="../compare">Compare</a>
       <a class="pill" href="../timeline">Timeline</a>
       <a class="pill" href="../methods">Methods</a>
@@ -2589,7 +2597,10 @@ impl FactorDbStore {
       <p class="muted">When to choose Pollard Rho, p - 1, ECM, Dixon, Quadratic Sieve, or GNFS</p>
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="explore/which-algorithm">Wizard</a>
+      <a class="pill" href="guides">Guides</a>
       <a class="pill" href="learn/advanced">Advanced Track</a>
       <a class="pill" href="topics">All Topics</a>
     </div>
@@ -2599,6 +2610,424 @@ impl FactorDbStore {
 </body>
 </html>"#
         )
+    }
+
+    pub fn render_explore_wizard_html(
+        &self,
+        size: &str,
+        factor_hint: &str,
+        balanced: &str,
+        memory: &str,
+    ) -> String {
+        let size = match size.trim() {
+            "small" | "medium" | "large" | "huge" => size.trim(),
+            _ => "medium",
+        };
+        let factor_hint = match factor_hint.trim() {
+            "unknown" | "small_factor" | "medium_factor" | "smooth_pm1" => factor_hint.trim(),
+            _ => "unknown",
+        };
+        let balanced = match balanced.trim() {
+            "yes" | "no" => balanced.trim(),
+            _ => "no",
+        };
+        let memory = match memory.trim() {
+            "normal" | "low" => memory.trim(),
+            _ => "normal",
+        };
+
+        struct Recommendation<'a> {
+            method: &'a str,
+            why: &'a str,
+            fallback: &'a str,
+            cli_cmd: &'a str,
+            topic_href: &'a str,
+            topic_lbl: &'a str,
+            records: &'a [(&'a str, &'a str)],
+        }
+
+        let rec = if factor_hint == "smooth_pm1" {
+            Recommendation {
+                method: "Pollard p - 1",
+                why: "When p - 1 is B-smooth, modular exponentiation a^M mod n exposes the factor in milliseconds regardless of the full bit length of n.",
+                fallback: "If Stage 1 and Stage 2 miss, switch to Lenstra ECM so you aren't limited to the single group order p - 1.",
+                cli_cmd: "foxmath pm1 18446744073709551617",
+                topic_href: "../topics/pollard-p1",
+                topic_lbl: "Pollard p - 1 Topic",
+                records: &[
+                    ("F6", "18446744073709551617"),
+                    ("M29", "536870911"),
+                ],
+            }
+        } else if factor_hint == "small_factor" {
+            Recommendation {
+                method: "Pollard Rho",
+                why: "Small factors (<= 25 digits) fall in O(sqrt(p)) steps with O(1) memory, before sieve setup would even finish.",
+                fallback: "If no factor appears quickly, escalate to SQUFOF (for <= 62 bits) or ECM.",
+                cli_cmd: "foxmath factor 1000036000099",
+                topic_href: "../topics/pollard",
+                topic_lbl: "Pollard Rho Topic",
+                records: &[
+                    ("Lab-4d (8051)", "8051"),
+                    ("Lab-13d", "1000036000099"),
+                ],
+            }
+        } else if factor_hint == "medium_factor" && balanced != "yes" {
+            Recommendation {
+                method: "Lenstra ECM",
+                why: "ECM is output-sensitive in the smallest prime factor p (L_p[1/2, sqrt(2)]), making it the champion for 20-to-60-digit factors embedded in much larger composites.",
+                fallback: "If curves with increasing B1/B2 find nothing, the remaining cofactor may be balanced and require MPQS or GNFS.",
+                cli_cmd: "foxmath ecm 1042387 --b1 50 --curves 20",
+                topic_href: "../topics/ecm",
+                topic_lbl: "ECM Topic",
+                records: &[
+                    ("M67", "147573952589676412927"),
+                    ("CF-32d", "10000030000000000000000007000021"),
+                ],
+            }
+        } else if size == "small" {
+            if memory == "low" || balanced == "yes" {
+                Recommendation {
+                    method: "SQUFOF (Shanks's Square Forms)",
+                    why: "For composites up to ~60 bits (<= 18 digits), SQUFOF runs in O(N^(1/4)) using tiny word-sized integers and O(1) memory.",
+                    fallback: "Use Pollard Rho if N is a perfect square or hits a trivial multiplier.",
+                    cli_cmd: "foxmath squfof 1000036000099",
+                    topic_href: "../topics/squfof",
+                    topic_lbl: "SQUFOF Topic",
+                    records: &[
+                        ("Lab-4d (8051)", "8051"),
+                        ("Lab-13d", "1000036000099"),
+                    ],
+                }
+            } else {
+                Recommendation {
+                    method: "Pollard Rho -> SQUFOF",
+                    why: "Under 60 bits, a quick Pollard Rho pass peels small factors in microseconds, and SQUFOF splits any remaining balanced cofactor.",
+                    fallback: "Quadratic Sieve is available for educational comparison via foxmath qs.",
+                    cli_cmd: "foxmath factor 1000036000099",
+                    topic_href: "../topics/pollard",
+                    topic_lbl: "Pollard Rho Topic",
+                    records: &[
+                        ("Lab-4d (8051)", "8051"),
+                        ("Lab-13d", "1000036000099"),
+                    ],
+                }
+            }
+        } else if size == "huge" {
+            Recommendation {
+                method: "General Number Field Sieve (GNFS)",
+                why: "Above ~110-120 decimal digits on balanced composites, GNFS achieves L_n[1/3, c] complexity by sieving in rational and algebraic number fields simultaneously.",
+                fallback: "Always run cheap trial division, Pollard Rho, and a modest ECM pass first in case the number is actually unbalanced.",
+                cli_cmd: "foxmath lookup 10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897 --tree",
+                topic_href: "../topics/gnfs",
+                topic_lbl: "GNFS Topic",
+                records: &[
+                    ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
+                    ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"),
+                ],
+            }
+        } else if balanced == "yes" && memory == "normal" {
+            Recommendation {
+                method: "Quadratic Sieve (QS / MPQS)",
+                why: "For balanced semiprimes from ~20 to ~115 digits with RAM available, QS/MPQS's L_n[1/2, 1] sieving beats ECM (whose cost scales with sqrt(n)) and beats GNFS's high setup overhead.",
+                fallback: "Once modulus size crosses ~110-120 digits, switch to GNFS.",
+                cli_cmd: "foxmath qs 1000036000099",
+                topic_href: "../topics/qs",
+                topic_lbl: "Quadratic Sieve Topic",
+                records: &[
+                    ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139"),
+                    ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
+                ],
+            }
+        } else {
+            Recommendation {
+                method: "Lenstra ECM (after Pollard Rho / p - 1)",
+                why: "With unknown factor balance or tight RAM above 60 bits, ECM runs in low memory and extracts small-to-medium prime factors in time proportional to the factor rather than n.",
+                fallback: "If ECM finds no factor and RAM is available under 115 digits, escalate to MPQS (or GNFS above 115 digits).",
+                cli_cmd: "foxmath ecm 1042387",
+                topic_href: "../topics/ecm",
+                topic_lbl: "ECM Topic",
+                records: &[
+                    ("M67", "147573952589676412927"),
+                    ("CF-32d", "10000030000000000000000007000021"),
+                ],
+            }
+        };
+
+        let sel = |cur: &str, val: &str| -> &'static str {
+            if cur == val {
+                " selected"
+            } else {
+                ""
+            }
+        };
+        let mut rec_links = String::new();
+        for (lbl, n_str) in rec.records {
+            let st_badge = self
+                .lookup(n_str)
+                .map(|r| {
+                    let st = status_label(r.record.status);
+                    format!(" <span class=\"badge badge-{st}\">{st}</span>")
+                })
+                .unwrap_or_default();
+            rec_links.push_str(&format!(
+                "<a class=\"pill\" href=\"../{}\">{}{}</a> ",
+                html_escape(n_str),
+                html_escape(lbl),
+                st_badge
+            ));
+        }
+
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Algorithm Selection Wizard — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../../factordb">&larr; FactorDB Index</a>
+      <h1>Algorithm Selection Wizard</h1>
+      <p class="muted">Zero-JS server-rendered guide: answer four questions to pick the right factoring engine</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="../compare">Compare</a>
+      <a class="pill" href="../guides">Guides</a>
+      <a class="pill" href="../learn/advanced">Advanced Track</a>
+    </div>
+  </header>
+
+  <section class="panel">
+    <h2>Input Profile</h2>
+    <form class="wizard-form" method="get" action="which-algorithm">
+      <div class="wizard-grid">
+        <label>
+          <span class="label">1. Input size?</span>
+          <select name="size">
+            <option value="small"{}>Small (&le; 60 bits / &le; 18 digits)</option>
+            <option value="medium"{}>Medium (19&ndash;55 digits)</option>
+            <option value="large"{}>Large (56&ndash;115 digits)</option>
+            <option value="huge"{}>Huge (&gt; 115 digits)</option>
+          </select>
+        </label>
+        <label>
+          <span class="label">2. Known factor structure?</span>
+          <select name="factor_hint">
+            <option value="unknown"{}>Unknown / General</option>
+            <option value="small_factor"{}>Likely has small factor (&le; 25 digits)</option>
+            <option value="medium_factor"{}>20&ndash;60 digit factor in large composite</option>
+            <option value="smooth_pm1"{}>Suspected B-smooth p - 1</option>
+          </select>
+        </label>
+        <label>
+          <span class="label">3. Balanced RSA semiprime?</span>
+          <select name="balanced">
+            <option value="no"{}>No / Unbalanced</option>
+            <option value="yes"{}>Yes (p &asymp; q &asymp; sqrt(n))</option>
+          </select>
+        </label>
+        <label>
+          <span class="label">4. Memory constraints?</span>
+          <select name="memory">
+            <option value="normal"{}>Normal (RAM available for sieves)</option>
+            <option value="low"{}>Tight RAM / O(1) memory preferred</option>
+          </select>
+        </label>
+      </div>
+      <div style="margin-top:0.9rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <button type="submit">Recommend Algorithm</button>
+        <a class="pill" href="which-algorithm">Reset</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <span class="muted">Recommended Method</span>
+    <h2 style="margin-top:0.25rem;font-size:1.35rem;">{}</h2>
+    <p><strong>Why:</strong> {}</p>
+    <p><strong>Fallback / Next Step:</strong> {}</p>
+    <div style="border-top:1px solid var(--border);padding-top:0.75rem;margin-top:0.75rem;">
+      <strong>Try with FoxMath CLI</strong>
+      <pre class="tree" style="margin:0.4rem 0;">{}</pre>
+    </div>
+    <p style="margin-top:0.75rem;"><strong>Related Records:</strong> {rec_links}</p>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.75rem;">
+      <a class="pill" href="{}">{}</a>
+      <a class="pill" href="../compare">Side-by-Side Comparisons</a>
+      <a class="pill" href="../timeline">Breakthroughs Timeline</a>
+      <a class="pill" href="../learn/advanced">Advanced Track</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>"#,
+            sel(size, "small"),
+            sel(size, "medium"),
+            sel(size, "large"),
+            sel(size, "huge"),
+            sel(factor_hint, "unknown"),
+            sel(factor_hint, "small_factor"),
+            sel(factor_hint, "medium_factor"),
+            sel(factor_hint, "smooth_pm1"),
+            sel(balanced, "no"),
+            sel(balanced, "yes"),
+            sel(memory, "normal"),
+            sel(memory, "low"),
+            html_escape(rec.method),
+            html_escape(rec.why),
+            html_escape(rec.fallback),
+            html_escape(rec.cli_cmd),
+            html_escape(rec.topic_href),
+            html_escape(rec.topic_lbl),
+        )
+    }
+
+    pub fn render_guides_index_html(&self) -> String {
+        let mut cards = String::new();
+        for g in RESEARCH_GUIDES {
+            cards.push_str(&format!(
+                "<section class=\"panel\"><h2><a href=\"guides/{}\">{}</a></h2><p class=\"muted\">{}</p><a class=\"pill\" href=\"guides/{}\">Start Guide &rarr;</a></section>",
+                html_escape(g.slug),
+                html_escape(g.title),
+                html_escape(g.subtitle),
+                html_escape(g.slug),
+            ));
+        }
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guided Research Paths — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">&larr; FactorDB Index</a>
+      <h1>Guided Research Paths</h1>
+      <p class="muted">Curated journeys connecting concepts, historical milestones, records, and CLI experiments</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="compare">Compare</a>
+    </div>
+  </header>
+  {cards}
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_guide_html(&self, slug: &str) -> Result<String, MathError> {
+        let guide = RESEARCH_GUIDES
+            .iter()
+            .find(|g| g.slug.eq_ignore_ascii_case(slug.trim()))
+            .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown research guide"))?;
+
+        let mut rec_rows = String::new();
+        for (lbl, n_str, role) in guide.records {
+            if let Ok(res) = self.lookup(n_str) {
+                let st = status_label(res.record.status);
+                let n_esc = html_escape(&res.record.n);
+                rec_rows.push_str(&format!(
+                    "<tr><td><strong>{}</strong></td><td><a href=\"../{n_esc}\">{}d</a></td><td><span class=\"badge badge-{st}\">{st}</span></td><td>{}</td></tr>",
+                    html_escape(lbl),
+                    res.record.digits,
+                    html_escape(role)
+                ));
+            }
+        }
+        let concepts_html: String = guide
+            .concepts
+            .iter()
+            .map(|(lbl, href)| {
+                format!(
+                    "<a class=\"pill\" href=\"{}\">{}</a>",
+                    html_escape(href),
+                    html_escape(lbl)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let milestones_html: String = guide
+            .milestones
+            .iter()
+            .map(|m| format!("<li>{}</li>", html_escape(m)))
+            .collect::<Vec<_>>()
+            .join("");
+
+        Ok(format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{} — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../guides">&larr; All Research Guides</a>
+      <h1>{}</h1>
+      <p class="muted">{}</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="../explore/which-algorithm">Algorithm Wizard</a>
+      <a class="pill" href="../timeline">Timeline</a>
+      <a class="pill" href="../compare">Compare</a>
+    </div>
+  </header>
+  <section class="panel">
+    <h2>1. Start Here</h2>
+    <p>{}</p>
+  </section>
+  <section class="panel">
+    <h2>2. Key Concepts</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{concepts_html}</div>
+  </section>
+  <section class="panel">
+    <h2>3. Important Records</h2>
+    <table>
+      <thead><tr><th>Record</th><th>Size</th><th>Status</th><th>Role in Journey</th></tr></thead>
+      <tbody>{rec_rows}</tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>4. Historical Milestones</h2>
+    <ul>{milestones_html}</ul>
+    <a class="pill" href="../timeline">Explore Full Timeline &rarr;</a>
+  </section>
+  <section class="panel">
+    <h2>5. Hands-On CLI &amp; Advanced Reading</h2>
+    <pre class="tree" style="margin:0.4rem 0 0.75rem;">{}</pre>
+    <p>{}</p>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="../learn/advanced">Advanced Track</a>
+      <a class="pill" href="../compare">Method Comparisons</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>"#,
+            html_escape(guide.title),
+            html_escape(guide.title),
+            html_escape(guide.subtitle),
+            html_escape(guide.start_here),
+            html_escape(guide.cli_cmd),
+            html_escape(guide.advanced_reading),
+        ))
     }
 
     pub fn render_topic_html(&self, slug: &str) -> Result<String, MathError> {
@@ -3619,6 +4048,11 @@ details.reveal { margin-top: 0.5rem; }
 details.reveal summary { cursor: pointer; font-weight: 600; color: var(--accent); user-select: none; }
 details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed var(--border); }
 .lesson-complete { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 0.75rem; margin-top: 0.9rem; font-size: 0.92rem; }
+.wizard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; }
+.wizard-form label { display: flex; flex-direction: column; gap: 0.35rem; }
+.wizard-form .label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.wizard-form select { padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.92rem; }
+.wizard-form button { padding: 0.55rem 1.05rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
 "#;
 
 fn render_timeline_rows(rec: &NumberRecord) -> String {
@@ -3675,6 +4109,97 @@ fn render_timeline_rows(rec: &NumberRecord) -> String {
     }
     rows
 }
+
+struct ResearchGuideDef {
+    slug: &'static str,
+    title: &'static str,
+    subtitle: &'static str,
+    start_here: &'static str,
+    concepts: &'static [(&'static str, &'static str)],
+    records: &'static [(&'static str, &'static str, &'static str)],
+    milestones: &'static [&'static str],
+    cli_cmd: &'static str,
+    advanced_reading: &'static str,
+}
+
+const RESEARCH_GUIDES: &[ResearchGuideDef] = &[
+    ResearchGuideDef {
+        slug: "rsa",
+        title: "Research Guide: RSA Factoring Challenge",
+        subtitle: "From 100-digit MPQS benchmarks to 512-bit GNFS breakthroughs",
+        start_here: "The RSA Factoring Challenge (1991–2007) tested how quickly real-world balanced semiprimes n = p * q could be split. Follow this guide to trace how MPQS gave way to GNFS at 130 digits.",
+        concepts: &[
+            ("Topic: RSA", "../topics/rsa"),
+            ("Topic: Quadratic Sieve", "../topics/qs"),
+            ("Topic: GNFS", "../topics/gnfs"),
+            ("Collection: RSA", "../collections/rsa"),
+        ],
+        records: &[
+            ("RSA-100", "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139", "1991 MPQS opening benchmark"),
+            ("RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541", "1994 distributed MPQS (~1,600 volunteers)"),
+            ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557", "1996 crossover from MPQS to GNFS"),
+            ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897", "1999 512-bit GNFS milestone"),
+        ],
+        milestones: &[
+            "1991: RSA-100 factored in April using MPQS.",
+            "1994: RSA-129 factored via distributed Internet MPQS.",
+            "1996: RSA-130 marks the historic crossover to GNFS.",
+            "1999: RSA-140 and 512-bit RSA-155 fall to GNFS.",
+        ],
+        cli_cmd: "foxmath lookup 114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541 --tree",
+        advanced_reading: "Compare MPQS vs GNFS on the Compare page and tackle Lesson 7 + Case Study 2 in the Advanced Track.",
+    },
+    ResearchGuideDef {
+        slug: "ecm",
+        title: "Research Guide: Lenstra ECM",
+        subtitle: "Output-sensitive medium-factor extraction via random elliptic curves",
+        start_here: "Unlike sieves that scale with the full modulus n, Lenstra's Elliptic Curve Method (ECM) scales with the smallest prime factor p—making it the essential tool for peeling 15-to-60-digit factors from huge composites.",
+        concepts: &[
+            ("Topic: ECM", "../topics/ecm"),
+            ("Topic: Pollard p - 1", "../topics/pollard-p1"),
+            ("Method: ecm", "../method/ecm"),
+            ("Compare: p - 1 vs ECM", "../compare"),
+        ],
+        records: &[
+            ("Lab-13d", "1000036000099", "Compact ECM demo target"),
+            ("CF-32d", "10000030000000000000000007000021", "Medium-factor extraction showcase"),
+            ("M67", "147573952589676412927", "Historical Mersenne composite"),
+        ],
+        milestones: &[
+            "1974: Pollard p - 1 exploits smooth p - 1 on a single fixed group.",
+            "1985: Hendrik Lenstra introduces ECM using random elliptic curves E(F_p).",
+            "1987: Peter Montgomery introduces Montgomery curves for fast scalar multiplication.",
+        ],
+        cli_cmd: "foxmath ecm 1042387 --b1 50 --curves 20",
+        advanced_reading: "Read H. W. Lenstra Jr. (1987) and explore Lessons 2–3 in the Advanced Track to see why ECM escapes p - 1's fixed-group trap.",
+    },
+    ResearchGuideDef {
+        slug: "gnfs",
+        title: "Research Guide: General Number Field Sieve (GNFS)",
+        subtitle: "Algebraic number fields, lattice sieving, and L_n[1/3, c] factorization",
+        start_here: "GNFS is the asymptotically fastest classical factoring algorithm for integers above ~110–120 digits. It searches for simultaneous smoothness across a rational side and an algebraic number field Z[theta].",
+        concepts: &[
+            ("Topic: GNFS", "../topics/gnfs"),
+            ("Topic: Quadratic Sieve", "../topics/qs"),
+            ("Method: gnfs", "../method/gnfs"),
+            ("Compare: QS vs GNFS", "../compare"),
+        ],
+        records: &[
+            ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557", "First RSA Challenge solved by GNFS"),
+            ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471", "Murphy-Montgomery polynomial selection"),
+            ("RSA-150", "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683", "496-bit lattice sieving + Block Lanczos"),
+            ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897", "1999 512-bit RSA barrier broken"),
+        ],
+        milestones: &[
+            "1990: Special Number Field Sieve factors F9 (2^512 + 1).",
+            "1993: General Number Field Sieve formalized.",
+            "1996: RSA-130 proves GNFS beats MPQS above ~110–120 digits.",
+            "1999: RSA-155 breaks 512-bit RSA in practice.",
+        ],
+        cli_cmd: "foxmath lookup 1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557 --tree",
+        advanced_reading: "Explore Lenstra & Lenstra (1993), The Development of the Number Field Sieve, and Crandall & Pomerance Ch. 6.",
+    },
+];
 
 struct TopicDef {
     slug: &'static str,
@@ -4419,6 +4944,17 @@ mod tests {
         assert!(compare_html.contains("Side-by-Side Algorithm Comparisons"));
         assert!(compare_html.contains("Pollard Rho vs Pollard p - 1"));
         assert!(compare_html.contains("Quadratic Sieve vs General Number Field Sieve (GNFS)"));
+        let wizard_html = store.render_explore_wizard_html("huge", "unknown", "yes", "normal");
+        assert!(wizard_html.contains("Algorithm Selection Wizard"));
+        assert!(wizard_html.contains("General Number Field Sieve (GNFS)"));
+        let wizard_ecm = store.render_explore_wizard_html("large", "medium_factor", "no", "normal");
+        assert!(wizard_ecm.contains("Lenstra ECM"));
+        let guides_idx = store.render_guides_index_html();
+        assert!(guides_idx.contains("Guided Research Paths"));
+        let rsa_guide = store.render_guide_html("rsa").unwrap();
+        assert!(rsa_guide.contains("Research Guide: RSA Factoring Challenge"));
+        assert!(rsa_guide.contains("RSA-155"));
+        assert!(store.render_guide_html("unknown").is_err());
         let ecm_topic = store.render_topic_html("ecm").unwrap();
         assert!(ecm_topic.contains("Milestones &amp; Evolution"));
         assert!(ecm_topic.contains("Featured Essays"));

@@ -117,6 +117,9 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/learn/advanced",
     "GET /factordb/timeline",
     "GET /factordb/compare",
+    "GET /factordb/explore/which-algorithm",
+    "GET /factordb/guides",
+    "GET /factordb/guides/:slug",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -2092,6 +2095,32 @@ async fn factordb_timeline_page() -> Html<String> {
     Html(factordb_store().render_timeline_page_html())
 }
 
+#[derive(Deserialize)]
+struct WizardQuery {
+    size: Option<String>,
+    factor_hint: Option<String>,
+    balanced: Option<String>,
+    memory: Option<String>,
+}
+
+async fn factordb_explore_wizard_page(Query(q): Query<WizardQuery>) -> Html<String> {
+    Html(factordb_store().render_explore_wizard_html(
+        q.size.as_deref().unwrap_or("medium"),
+        q.factor_hint.as_deref().unwrap_or("unknown"),
+        q.balanced.as_deref().unwrap_or("no"),
+        q.memory.as_deref().unwrap_or("normal"),
+    ))
+}
+
+async fn factordb_guides_index_page() -> Html<String> {
+    Html(factordb_store().render_guides_index_html())
+}
+
+async fn factordb_guide_page(Path(slug): Path<String>) -> Result<Html<String>, ApiError> {
+    let html = factordb_store().render_guide_html(&slug)?;
+    Ok(Html(html))
+}
+
 async fn factordb_compare_page() -> Html<String> {
     Html(factordb_store().render_compare_html())
 }
@@ -2268,6 +2297,12 @@ fn app() -> Router {
         )
         .route("/factordb/timeline", get(factordb_timeline_page))
         .route("/factordb/compare", get(factordb_compare_page))
+        .route(
+            "/factordb/explore/which-algorithm",
+            get(factordb_explore_wizard_page),
+        )
+        .route("/factordb/guides", get(factordb_guides_index_page))
+        .route("/factordb/guides/:slug", get(factordb_guide_page))
         .route("/factordb/method/:method", get(factordb_method_page))
         .route("/factordb/history/:n", get(factordb_history_page))
         .route("/factordb/:n", get(factordb_record_page))
@@ -2361,7 +2396,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 100);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 103);
     }
 
     #[tokio::test]
@@ -3188,7 +3223,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 100);
+        assert_eq!(endpoints.len(), 103);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3686,6 +3721,12 @@ mod tests {
             "/factordb/learn/advanced",
             "/factordb/timeline",
             "/factordb/compare",
+            "/factordb/explore/which-algorithm",
+            "/factordb/explore/which-algorithm?size=huge&balanced=yes",
+            "/factordb/guides",
+            "/factordb/guides/rsa",
+            "/factordb/guides/ecm",
+            "/factordb/guides/gnfs",
             "/factordb/method/ecm",
             "/factordb/history/1000036000099",
             "/v1/factordb/methods",
