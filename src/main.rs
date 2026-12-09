@@ -115,6 +115,8 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/topics/:slug",
     "GET /factordb/learn",
     "GET /factordb/learn/advanced",
+    "GET /factordb/timeline",
+    "GET /factordb/compare",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -2086,6 +2088,14 @@ async fn factordb_learn_advanced_page() -> Html<String> {
     Html(factordb_store().render_learn_advanced_html())
 }
 
+async fn factordb_timeline_page() -> Html<String> {
+    Html(factordb_store().render_timeline_page_html())
+}
+
+async fn factordb_compare_page() -> Html<String> {
+    Html(factordb_store().render_compare_html())
+}
+
 async fn factordb_history_page(Path(n): Path<String>) -> Result<Html<String>, ApiError> {
     let html = factordb_store().render_history_html(&n)?;
     Ok(Html(html))
@@ -2256,6 +2266,8 @@ fn app() -> Router {
             "/factordb/learn/advanced",
             get(factordb_learn_advanced_page),
         )
+        .route("/factordb/timeline", get(factordb_timeline_page))
+        .route("/factordb/compare", get(factordb_compare_page))
         .route("/factordb/method/:method", get(factordb_method_page))
         .route("/factordb/history/:n", get(factordb_history_page))
         .route("/factordb/:n", get(factordb_record_page))
@@ -2349,7 +2361,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 98);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 100);
     }
 
     #[tokio::test]
@@ -3176,7 +3188,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 98);
+        assert_eq!(endpoints.len(), 100);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3672,6 +3684,8 @@ mod tests {
             "/factordb/topics/ecm",
             "/factordb/learn",
             "/factordb/learn/advanced",
+            "/factordb/timeline",
+            "/factordb/compare",
             "/factordb/method/ecm",
             "/factordb/history/1000036000099",
             "/v1/factordb/methods",

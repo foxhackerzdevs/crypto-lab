@@ -1311,7 +1311,11 @@ impl FactorDbStore {
       <a class="muted" href="../factordb">← FactorDB Index</a>
       <h1>FactorDB Highlights</h1>
     </div>
-    <a class="pill" href="dashboard">Dashboard</a>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="dashboard">Dashboard</a>
+    </div>
   </header>
   <section class="panel">
     <h2>Did You Know? <span class="badge">{dyk_cat_esc}</span></h2>
@@ -1483,7 +1487,11 @@ impl FactorDbStore {
       <a class="muted" href="../factordb">← FactorDB Index</a>
       <h1>FactorDB Dashboard</h1>
     </div>
-    <a class="pill" href="../v1/factordb/dashboard">JSON</a>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="../v1/factordb/dashboard">JSON</a>
+    </div>
   </header>
   <section class="stats-grid">
     <div class="card"><span class="label">Total Records</span><strong>{}</strong></div>
@@ -1882,6 +1890,8 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="learn/advanced">Advanced Track &rarr;</a>
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="compare">Compare</a>
       <a class="pill" href="topics">All Topics</a>
     </div>
   </header>
@@ -1901,8 +1911,14 @@ impl FactorDbStore {
     <p class="muted">Continue exploring the FactorDB knowledge graph across analytics, collections, and featured historical records:</p>
     <p><strong>Explore:</strong>
       <a class="pill" href="learn/advanced">Advanced Track</a>
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="compare">Compare</a>
       <a class="pill" href="highlights">Highlights</a>
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="compare">Compare</a>
       <a class="pill" href="dashboard">Dashboard</a>
+    </div>
       <a class="pill" href="collections">Collections</a>
       <a class="pill" href="methods">Methods</a>
       <a class="pill" href="topics">Topics</a>
@@ -2142,6 +2158,8 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../learn">Foundations</a>
+      <a class="pill" href="../compare">Compare</a>
+      <a class="pill" href="../timeline">Timeline</a>
       <a class="pill" href="../methods">Methods</a>
     </div>
   </header>
@@ -2231,9 +2249,352 @@ impl FactorDbStore {
       <a class="muted" href="../factordb">← FactorDB Index</a>
       <h1>Mathematical Concepts &amp; Topics</h1>
     </div>
-    <a class="pill" href="collections">Collections</a>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="collections">Collections</a>
+    </div>
   </header>
   {cards}
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_timeline_page_html(&self) -> String {
+        struct Milestone<'a> {
+            year: &'a str,
+            title: &'a str,
+            summary: &'a str,
+            record_label: &'a str,
+            record_n: &'a str,
+            links: &'a [(&'a str, &'a str)],
+        }
+        let milestones = [
+            Milestone {
+                year: "1732",
+                title: "Euler Factors F5",
+                summary: "Leonhard Euler disproved Fermat's conjecture by proving 641 divides F5 = 2^32 + 1 using modular divisor constraints.",
+                record_label: "F5",
+                record_n: "4294967297",
+                links: &[("Topic: Fermat", "topics/fermat"), ("Collection: Fermat", "collections/fermat")],
+            },
+            Milestone {
+                year: "1876",
+                title: "Lucas Proves M127 Prime",
+                summary: "Édouard Lucas proved 2^127 - 1 prime by hand, setting a 75-year record for the largest known prime.",
+                record_label: "M127",
+                record_n: "170141183460469231731687303715884105727",
+                links: &[("Topic: Mersenne", "topics/mersenne"), ("Collection: Mersenne", "collections/mersenne")],
+            },
+            Milestone {
+                year: "1880",
+                title: "Landry Factors F6",
+                summary: "Fortune Landry factored F6 = 2^64 + 1 into 274177 × 67280421310721 at age 82.",
+                record_label: "F6",
+                record_n: "18446744073709551617",
+                links: &[("Topic: Fermat", "topics/fermat"), ("Topic: Pollard p - 1", "topics/pollard-p1")],
+            },
+            Milestone {
+                year: "1903",
+                title: "Cole Factors M67",
+                summary: "Frank Nelson Cole silently proved 2^67 - 1 = 193707721 × 761838257287 on an AMS chalkboard.",
+                record_label: "M67",
+                record_n: "147573952589676412927",
+                links: &[("Topic: Mersenne", "topics/mersenne"), ("Collection: Mersenne", "collections/mersenne")],
+            },
+            Milestone {
+                year: "1970",
+                title: "Morrison & Brillhart Factor F7 (CFRAC)",
+                summary: "The Continued Fraction Method combined smooth relations via GF(2) linear algebra to split F7 = 2^128 + 1.",
+                record_label: "F7",
+                record_n: "340282366920938463463374607431768211457",
+                links: &[("Topic: Fermat", "topics/fermat"), ("Method: cfrac", "method/cfrac")],
+            },
+            Milestone {
+                year: "1974",
+                title: "Pollard's p - 1 Method",
+                summary: "John Pollard introduced modular exponentiation a^M mod n to exploit B-smoothness of p - 1.",
+                record_label: "M29",
+                record_n: "536870911",
+                links: &[("Topic: Pollard p - 1", "topics/pollard-p1"), ("Method: pm1", "method/pm1")],
+            },
+            Milestone {
+                year: "1975",
+                title: "Pollard's Rho Algorithm",
+                summary: "Birthday-paradox cycle detection unlocked O(sqrt(p)) factoring in O(1) space.",
+                record_label: "Lab-13d",
+                record_n: "1000036000099",
+                links: &[("Topic: Pollard Rho", "topics/pollard"), ("Method: pollard", "method/pollard")],
+            },
+            Milestone {
+                year: "1981",
+                title: "Dixon's Method & Pomerance's Quadratic Sieve",
+                summary: "Dixon proved rigorous subexponential bounds for random squares while Carl Pomerance replaced random squares with polynomial sieving.",
+                record_label: "Lab-4d",
+                record_n: "8051",
+                links: &[("Topic: Dixon", "topics/dixon"), ("Topic: QS", "topics/qs"), ("Compare: Dixon vs QS", "compare")],
+            },
+            Milestone {
+                year: "1985",
+                title: "Lenstra Elliptic Curve Method (ECM)",
+                summary: "Hendrik Lenstra generalized Pollard p - 1 to random elliptic curves over Z/nZ for output-sensitive medium-factor discovery.",
+                record_label: "CF-32d",
+                record_n: "10000030000000000000000007000021",
+                links: &[("Topic: ECM", "topics/ecm"), ("Method: ecm", "method/ecm")],
+            },
+            Milestone {
+                year: "1991",
+                title: "RSA-100 Opens the RSA Challenge",
+                summary: "Arjen Lenstra factored the 100-digit RSA-100 modulus using MPQS.",
+                record_label: "RSA-100",
+                record_n: "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139",
+                links: &[("Topic: RSA", "topics/rsa"), ("Topic: QS", "topics/qs")],
+            },
+            Milestone {
+                year: "1994",
+                title: "RSA-129 & Distributed MPQS",
+                summary: "Roughly 1,600 Internet volunteers factored RSA-129 over 8 months, decrypting \"The Magic Words are Squeamish Ossifrage\".",
+                record_label: "RSA-129",
+                record_n: "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541",
+                links: &[("Topic: RSA", "topics/rsa"), ("Collection: RSA", "collections/rsa")],
+            },
+            Milestone {
+                year: "1996",
+                title: "RSA-130 Marks the GNFS Crossover",
+                summary: "The General Number Field Sieve surpassed MPQS on general 130-digit RSA moduli.",
+                record_label: "RSA-130",
+                record_n: "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557",
+                links: &[("Topic: GNFS", "topics/gnfs"), ("Method: gnfs", "method/gnfs")],
+            },
+            Milestone {
+                year: "1999",
+                title: "RSA-140 & 512-Bit RSA-155",
+                summary: "Improved GNFS polynomial selection cracked RSA-140 (Feb) and broke the 512-bit RSA-155 barrier (Aug).",
+                record_label: "RSA-155",
+                record_n: "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897",
+                links: &[("Topic: GNFS", "topics/gnfs"), ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471")],
+            },
+            Milestone {
+                year: "2004",
+                title: "RSA-150 Factored via GNFS",
+                summary: "A 496-bit RSA modulus factored into two 75-digit primes via lattice sieving and Block Lanczos linear algebra.",
+                record_label: "RSA-150",
+                record_n: "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683",
+                links: &[("Topic: GNFS", "topics/gnfs"), ("Collection: RSA", "collections/rsa")],
+            },
+        ];
+
+        let mut rows = String::new();
+        for m in &milestones {
+            let st_badge = self
+                .lookup(m.record_n)
+                .map(|r| {
+                    let st = status_label(r.record.status);
+                    format!("<span class=\"badge badge-{st}\">{st}</span>")
+                })
+                .unwrap_or_default();
+            let extra_links: String = m
+                .links
+                .iter()
+                .map(|(lbl, href)| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(href),
+                        html_escape(lbl)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            rows.push_str(&format!(
+                "<section class=\"panel\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;\"><span class=\"badge\">{}</span>{st_badge}</div><h2 style=\"margin-top:0.4rem;\">{}</h2><p>{}</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{}\">Record: {}</a>{extra_links}</div></section>",
+                html_escape(m.year),
+                html_escape(m.title),
+                html_escape(m.summary),
+                html_escape(m.record_n),
+                html_escape(m.record_label),
+            ));
+        }
+
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Historical Breakthroughs Timeline — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Historical Breakthroughs Timeline</h1>
+      <p class="muted">From Euler's 1732 F5 factorisation to modern GNFS RSA Challenge milestones</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="compare">Compare Methods</a>
+      <a class="pill" href="learn/advanced">Advanced Track</a>
+      <a class="pill" href="highlights">Highlights</a>
+    </div>
+  </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Milestones</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Span</span><strong>1732 &rarr; 2004</strong></div>
+    <div class="card"><span class="label">Era Shift</span><strong>CFRAC &rarr; QS &rarr; GNFS</strong></div>
+  </section>
+  {rows}
+</main>
+</body>
+</html>"#,
+            milestones.len()
+        )
+    }
+
+    pub fn render_compare_html(&self) -> String {
+        struct Comparison<'a> {
+            title: &'a str,
+            left_name: &'a str,
+            right_name: &'a str,
+            rows: &'a [(&'a str, &'a str, &'a str)],
+            links: &'a [(&'a str, &'a str)],
+        }
+        let comparisons = [
+            Comparison {
+                title: "Pollard Rho vs Pollard p - 1",
+                left_name: "Pollard Rho",
+                right_name: "Pollard p - 1",
+                rows: &[
+                    ("Best Use Case", "General small-to-medium prime factors", "Numbers whose prime factor p has B-smooth p - 1"),
+                    ("Strengths", "Zero structure assumptions; O(1) memory; fast first pass", "Instantaneous even on huge n when p - 1 is smooth"),
+                    ("Weaknesses", "O(sqrt(p)) stalls above ~25-digit factors", "Fails completely if p - 1 has a large prime factor"),
+                    ("Typical Factor Size", "Up to ~20-25 digits", "Any size if p - 1 <= B1/B2 smooth"),
+                    ("Memory Requirements", "O(1)", "O(1) in Stage 1; small buffer in Stage 2"),
+                    ("Historical Usage", "Default front-end splitter since 1975", "Factored F6 and smooth Cunningham entries since 1974"),
+                    ("Representative Records", "Lab-4d (8051), Lab-13d (1000036000099)", "F6 (2^64 + 1), M29 (2^29 - 1)"),
+                ],
+                links: &[
+                    ("Topic: Pollard Rho", "topics/pollard"),
+                    ("Topic: Pollard p - 1", "topics/pollard-p1"),
+                    ("Record: F6", "18446744073709551617"),
+                ],
+            },
+            Comparison {
+                title: "Pollard p - 1 vs Lenstra ECM",
+                left_name: "Pollard p - 1",
+                right_name: "Lenstra ECM",
+                rows: &[
+                    ("Best Use Case", "Single quick smoothness check on p - 1", "Extracting 15-to-60-digit factors from arbitrary composites"),
+                    ("Strengths", "Simple modular exponentiation; very fast per attempt", "Can retry infinitely many random elliptic curves E(F_p)"),
+                    ("Weaknesses", "Stuck with fixed group order p - 1", "Higher constant overhead per curve than p - 1"),
+                    ("Typical Factor Size", "Smooth p - 1 only", "15-60+ digits (output-sensitive in p)"),
+                    ("Memory Requirements", "Minimal", "Low (curve points + Stage 2 baby-step/FFT)"),
+                    ("Historical Usage", "1974 precursor that inspired ECM", "Standard medium-factor engine since 1985"),
+                    ("Representative Records", "F6 (18446744073709551617)", "CF-32d (10000030000000000000000007000021), M67"),
+                ],
+                links: &[
+                    ("Topic: Pollard p - 1", "topics/pollard-p1"),
+                    ("Topic: ECM", "topics/ecm"),
+                    ("Record: CF-32d", "10000030000000000000000007000021"),
+                ],
+            },
+            Comparison {
+                title: "Dixon's Method vs Quadratic Sieve (QS)",
+                left_name: "Dixon's Method",
+                right_name: "Quadratic Sieve (QS)",
+                rows: &[
+                    ("Best Use Case", "Teaching congruence of squares + GF(2) elimination", "Balanced composites from ~50 bits up to ~110 digits"),
+                    ("Strengths", "Simple theory and rigorous complexity proof", "Sieve-array log subtraction + small residues Q(x) ~ sqrt(n)"),
+                    ("Weaknesses", "Random x^2 mod n residues stay O(n); too slow > ~45 bits", "Loses asymptotic edge to GNFS above ~110-120 digits"),
+                    ("Typical Input Size", "20-45 bits", "50 bits to ~110-120 decimal digits"),
+                    ("Memory Requirements", "Small factor base + GF(2) matrix", "Sieve interval + large GF(2) relation matrix"),
+                    ("Historical Usage", "1981 theoretical bridge", "Workhorse behind RSA-100 through RSA-129 (MPQS)"),
+                    ("Representative Records", "Lab-4d (8051)", "RSA-100, RSA-110, RSA-120, RSA-129"),
+                ],
+                links: &[
+                    ("Topic: Dixon", "topics/dixon"),
+                    ("Topic: QS", "topics/qs"),
+                    ("Record: RSA-129", "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541"),
+                ],
+            },
+            Comparison {
+                title: "Quadratic Sieve vs General Number Field Sieve (GNFS)",
+                left_name: "Quadratic Sieve (MPQS)",
+                right_name: "GNFS",
+                rows: &[
+                    ("Best Use Case", "Balanced composites under ~110 digits", "Balanced RSA-style integers above ~110-120 digits"),
+                    ("Strengths", "Simpler setup; beats GNFS below crossover", "Asymptotically faster L_n[1/3, c] subexponential scaling"),
+                    ("Weaknesses", "L_n[1/2, 1] degrades steeply past 120 digits", "Complex polynomial selection, lattice sieve, Block Lanczos"),
+                    ("Typical Input Size", "Under ~110-120 decimal digits", "Above ~110-120 decimal digits (130-250+ digits)"),
+                    ("Memory Requirements", "Moderate relation matrix", "Large distributed filtering & sparse linear algebra"),
+                    ("Historical Usage", "Dominated 1981-1994 (RSA-100 to RSA-129)", "Dominated 1996 onward (RSA-130, RSA-140, RSA-150, RSA-155)"),
+                    ("Representative Records", "RSA-100, RSA-129", "RSA-130, RSA-140, RSA-150, RSA-155"),
+                ],
+                links: &[
+                    ("Topic: QS", "topics/qs"),
+                    ("Topic: GNFS", "topics/gnfs"),
+                    ("Collection: RSA", "collections/rsa"),
+                ],
+            },
+        ];
+
+        let mut panels = String::new();
+        for c in &comparisons {
+            let mut trs = String::new();
+            for (dim, left, right) in c.rows {
+                trs.push_str(&format!(
+                    "<tr><th>{}</th><td>{}</td><td>{}</td></tr>",
+                    html_escape(dim),
+                    html_escape(left),
+                    html_escape(right)
+                ));
+            }
+            let link_pills: String = c
+                .links
+                .iter()
+                .map(|(lbl, href)| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(href),
+                        html_escape(lbl)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            panels.push_str(&format!(
+                "<section class=\"panel\"><h2>{}</h2><table><thead><tr><th>Dimension</th><th>{}</th><th>{}</th></tr></thead><tbody>{trs}</tbody></table><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.75rem;\">{link_pills}</div></section>",
+                html_escape(c.title),
+                html_escape(c.left_name),
+                html_escape(c.right_name)
+            ));
+        }
+
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Algorithm Comparisons — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">← FactorDB Index</a>
+      <h1>Side-by-Side Algorithm Comparisons</h1>
+      <p class="muted">When to choose Pollard Rho, p - 1, ECM, Dixon, Quadratic Sieve, or GNFS</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="learn/advanced">Advanced Track</a>
+      <a class="pill" href="topics">All Topics</a>
+    </div>
+  </header>
+  {panels}
 </main>
 </body>
 </html>"#
@@ -4050,6 +4411,14 @@ mod tests {
         assert!(gnfs_topic.contains("Milestones &amp; Evolution"));
         assert!(gnfs_topic.contains("Further Reading"));
         assert!(gnfs_topic.contains("Featured Essays"));
+        let timeline_html = store.render_timeline_page_html();
+        assert!(timeline_html.contains("Historical Breakthroughs Timeline"));
+        assert!(timeline_html.contains("Euler Factors F5"));
+        assert!(timeline_html.contains("RSA-155"));
+        let compare_html = store.render_compare_html();
+        assert!(compare_html.contains("Side-by-Side Algorithm Comparisons"));
+        assert!(compare_html.contains("Pollard Rho vs Pollard p - 1"));
+        assert!(compare_html.contains("Quadratic Sieve vs General Number Field Sieve (GNFS)"));
         let ecm_topic = store.render_topic_html("ecm").unwrap();
         assert!(ecm_topic.contains("Milestones &amp; Evolution"));
         assert!(ecm_topic.contains("Featured Essays"));
