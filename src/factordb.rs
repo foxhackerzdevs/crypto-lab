@@ -2058,10 +2058,10 @@ impl FactorDbStore {
                 succeeds: "Subexponential sieves (MPQS for RSA-100..129, GNFS for RSA-130, RSA-140, and RSA-150) succeed by aggregating thousands of smooth relations across distributed clusters.",
                 fails: "As modulus size grows from 130 to 150 digits (430 to 496 bits) and onward to 2048-bit keys, GNFS subexponential cost outpaces practical computation.",
                 challenge_prompt: "You are given a 140-digit RSA semiprime (RSA-140). Why would both ECM and MPQS lose to GNFS here?",
-                answer_text: "ECM scales with the 70-digit factor p ≈ sqrt(n), and MPQS loses its asymptotic edge above ~110-120 digits, making GNFS the fastest algorithm for RSA-130 (1996), RSA-140 (1999), and RSA-150 (2004).",
+                answer_text: "ECM scales with the 70-digit factor p ≈ sqrt(n), and MPQS loses its asymptotic edge above ~110-120 digits, making GNFS the fastest algorithm for RSA-130 (1996), RSA-140 (1999), RSA-150 (2004), and 512-bit RSA-155 (1999).",
                 answer_cmd: None,
-                exercise_cmd: "foxmath lookup 155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683",
-                exercise_hint: "Browse the RSA Collection and GNFS topic to trace the full progression from RSA-100 through RSA-150.",
+                exercise_cmd: "foxmath lookup 10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897",
+                exercise_hint: "Browse the RSA Collection and GNFS topic to trace the full progression from RSA-100 through 512-bit RSA-155.",
                 next_lesson: None,
                 links: &[
                     ("Topic: GNFS", "../topics/gnfs"),
@@ -2069,6 +2069,7 @@ impl FactorDbStore {
                     ("RSA Collection", "../collections/rsa"),
                     ("Featured: RSA-140", "../21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
                     ("Featured: RSA-150", "../155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683"),
+                    ("Featured: RSA-155", "../10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"),
                 ],
             },
         ];
@@ -2291,8 +2292,17 @@ impl FactorDbStore {
         {
             String::new()
         } else {
+            let extra = if topic.complexity.is_empty() && topic.tradeoffs.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<h3>Complexity Intuition</h3><p>{}</p><h3>Method Trade-offs</h3><p>{}</p>",
+                    html_escape(topic.complexity),
+                    html_escape(topic.tradeoffs)
+                )
+            };
             format!(
-                "<section class=\"panel\"><h2>Algorithm Mechanics</h2><p><strong>Why It Works:</strong> {}</p><p><strong>When It Succeeds:</strong> {}</p><p><strong>When It Fails:</strong> {}</p></section>",
+                "<section class=\"panel\"><h2>Algorithm Mechanics</h2><p><strong>Why It Works:</strong> {}</p><p><strong>When It Succeeds:</strong> {}</p><p><strong>When It Fails:</strong> {}</p>{extra}</section>",
                 html_escape(topic.why_it_works),
                 html_escape(topic.when_succeeds),
                 html_escape(topic.when_fails)
@@ -2449,6 +2459,20 @@ impl FactorDbStore {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
+        let lifecycle_panel = if col.slug == "cunningham" {
+            r#"<section class="panel">
+    <h2>Lifecycle Spotlight</h2>
+    <p class="muted">Every FactorDB classification state appears inside the Cunningham tables:</p>
+    <ul>
+      <li><span class="badge badge-P">P</span> <strong>Prime Example (P):</strong> <a href="../2305843009213693951">2^61 - 1</a> — 19-digit Mersenne prime proved deterministically below 3.3e24.</li>
+      <li><span class="badge badge-PRP">PRP</span> <strong>Probable Prime Example (PRP):</strong> <a href="../618970019642690137449562111">2^89 - 1</a> — 27-digit probable prime above the deterministic 64-bit threshold.</li>
+      <li><span class="badge badge-CF">CF</span> <strong>Partially Factored Example (CF):</strong> <a href="../1000000000001">10^12 + 1</a> — small prime factor <code>73</code> found while an 11-digit cofactor remains.</li>
+      <li><span class="badge badge-FF">FF</span> <strong>Fully Factored Example (FF):</strong> <a href="../18446744073709551617">2^64 + 1 (F6)</a> — completely split into <code>274177 × 67280421310721</code>.</li>
+    </ul>
+  </section>"#
+        } else {
+            ""
+        };
         Ok(format!(
             r#"<!doctype html>
 <html lang="en">
@@ -2472,6 +2496,7 @@ impl FactorDbStore {
     <h2>About This Collection</h2>
     <p>{essay}</p>
   </section>
+  {lifecycle_panel}
   <section class="stats-grid">
     <div class="card"><span class="label">Entries</span><strong>{total_entries}</strong></div>
     <div class="card"><span class="label">Stored</span><strong>{stored_count}</strong></div>
@@ -3246,6 +3271,8 @@ struct TopicDef {
     why_it_works: &'static str,
     when_succeeds: &'static str,
     when_fails: &'static str,
+    complexity: &'static str,
+    tradeoffs: &'static str,
     history: &'static str,
     collections: &'static [&'static str],
     methods: &'static [&'static str],
@@ -3259,9 +3286,11 @@ const TOPIC_DEFS: &[TopicDef] = &[
         summary: "How products of two large primes anchor public-key cryptography and factoring benchmarks",
         overview: "An RSA modulus n = p * q is easy to construct from two large primes p and q, yet recovering p and q from n alone is believed to be computationally infeasible once n is sufficiently large.",
         why_it_works: "Balanced semiprimes keep both prime factors near sqrt(n) with non-smooth p - 1 and p + 1, forcing attackers out of algebraic/elliptic-curve methods into subexponential sieves.",
-        when_succeeds: "MPQS cracked RSA-100 through RSA-129, and GNFS cracked RSA-130, RSA-140, RSA-150, and larger challenge moduli via massive distributed sieving.",
+        when_succeeds: "MPQS cracked RSA-100 through RSA-129, and GNFS cracked RSA-130, RSA-140, RSA-150, and 512-bit RSA-155 via distributed sieving.",
         when_fails: "Modern 2048-bit+ RSA keys sit far beyond current GNFS linear-algebra and sieving budgets.",
-        history: "In 1991 RSA Laboratories published the RSA Factoring Challenge. From RSA-100 (1991) and RSA-110 (1992) through RSA-120 (1993) and RSA-129 (1994) using MPQS, to RSA-130 (1996), RSA-140 (1999), and RSA-150 (2004) using GNFS, these milestones drove decades of sieve engineering.",
+        complexity: "Hardness scales subexponentially with modulus size n via L_n[1/3, (64/9)^(1/3)] for GNFS rather than with the smallest factor.",
+        tradeoffs: "Serves as the benchmark progression showing exactly where MPQS (RSA-100..129) yields to GNFS (RSA-130..155).",
+        history: "In 1991 RSA Laboratories published the RSA Factoring Challenge. From RSA-100 (1991) and RSA-110 (1992) through RSA-120 (1993) and RSA-129 (1994) using MPQS, to RSA-130 (1996), RSA-140 (1999), RSA-150 (2004), and 512-bit RSA-155 (1999) using GNFS, these milestones drove decades of sieve engineering.",
         collections: &["rsa"],
         methods: &["qs", "mpqs", "gnfs"],
         records: &[
@@ -3272,6 +3301,7 @@ const TOPIC_DEFS: &[TopicDef] = &[
             ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
             ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
             ("RSA-150", "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683"),
+            ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"),
         ],
     },
     TopicDef {
@@ -3282,6 +3312,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "Every prime factor of F_k = 2^(2^k) + 1 must satisfy p = 1 (mod 2^(k+2)) for k >= 2, sharply restricting candidate divisors.",
         when_succeeds: "Modular divisor search, Pollard p - 1 (F6), CFRAC (F7), and ECM/NFS have factored F5 through F11 completely.",
         when_fails: "Double-exponential growth pushes F_k beyond direct factoring long before k = 20.",
+        complexity: "Pepin's test decides F_k primality in O(2^k) modular squarings, while factoring F_k grows double-exponentially with k.",
+        tradeoffs: "Small F_k are solved algebraically or with p - 1 / CFRAC; larger F_k rely on SNFS and massive ECM searches.",
         history: "Pierre de Fermat conjectured in 1640 that all F_k are prime. Leonhard Euler disproved this in 1732 by showing any prime factor of F_k must have the form m * 2^(k+1) + 1, leading directly to 641 | F5.",
         collections: &["fermat", "cunningham"],
         methods: &["euler", "pm1", "cfrac"],
@@ -3300,6 +3332,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "Lucas-Lehmer exploits the algebraic structure of Z[sqrt(3)] so testing 2^p - 1 takes only p - 2 squarings modulo M_p.",
         when_succeeds: "Certifies primality of million-digit Mersenne numbers in days; composite M_p have factors p_i = 1 (mod 2p).",
         when_fails: "Does not directly factor composite M_p; separate trial division, p - 1, or ECM is required to split composites like M67.",
+        complexity: "Lucas-Lehmer runs in O(p) modular squarings, far faster than general primality proving for arbitrary integers of similar bit length.",
+        tradeoffs: "Fastest prime-certifying family known, whereas factoring composite M_p still falls back to trial division, p - 1, ECM, or SNFS.",
         history: "From Euler's proof of M31 in 1772 and Lucas's 1876 proof of M127 to Cole's 1903 factorization of M67 = 193,707,721 * 761,838,257,287, Mersenne numbers sit at the heart of prime discovery.",
         collections: &["mersenne"],
         methods: &["cole", "pollard_rho", "pm1"],
@@ -3318,12 +3352,16 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "Algebraic factorizations break b^n +/- 1 into smaller cyclotomic factors Phi_d(b), dramatically shrinking the remaining composite cofactors.",
         when_succeeds: "Tracks every lifecycle stage (C -> CF -> FF / P / PRP) as small factors are peeled off before tackling large cofactors.",
         when_fails: "High-degree primitive cofactors eventually require massive SNFS/GNFS runs.",
+        complexity: "Algebraic splitting reduces exponent degree first, leaving cofactors whose difficulty depends on whether ECM or SNFS finishes them.",
+        tradeoffs: "Exercises the complete pipeline—algebraic identities, trial division, p - 1, ECM, and SNFS—on a single family.",
         history: "Started by Allan Cunningham and Herbert Woodall in 1925, the Cunningham tables remain one of the longest-running collaborative tables in computational number theory.",
         collections: &["cunningham", "fermat"],
         methods: &["trial_division", "pm1", "qs"],
         records: &[
             ("2^32 - 1", "4294967295"),
+            ("2^61 - 1", "2305843009213693951"),
             ("2^64 + 1", "18446744073709551617"),
+            ("2^89 - 1", "618970019642690137449562111"),
             ("2^96 + 1", "79228162514264337593543950337"),
             ("10^12 + 1", "1000000000001"),
         ],
@@ -3336,6 +3374,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "Because Q(x) ≈ 2x * sqrt(n) is near sqrt(n) rather than n, candidate residues are far smaller and far more likely to be B-smooth than Dixon's random squares.",
         when_succeeds: "The fastest general-purpose algorithm for balanced composites from ~50 bits up to ~110-120 decimal digits (RSA-100 through RSA-129).",
         when_fails: "Above ~110-120 digits, Q(x) grows too large for smooth relation collection compared to GNFS's algebraic number-field norms.",
+        complexity: "Runs in L_n[1/2, 1] = exp((1 + o(1)) * sqrt(ln n * ln ln n)) time, beating Dixon's method via polynomial sieving and log-subtraction.",
+        tradeoffs: "Replaced Dixon's method and CFRAC in the 1980s, and remained king under ~110 digits until GNFS overtook it at RSA-130.",
         history: "Invented by Carl Pomerance in 1981 and enhanced into MPQS, it was the workhorse behind RSA-100 through RSA-129 before the General Number Field Sieve took over above ~110-120 digits.",
         collections: &["rsa", "cunningham"],
         methods: &["qs", "mpqs"],
@@ -3351,15 +3391,18 @@ const TOPIC_DEFS: &[TopicDef] = &[
         summary: "Asymptotically fastest classical factoring algorithm for integers above ~110 digits",
         overview: "GNFS generalizes the congruence-of-squares framework from Z to a ring of algebraic integers Z[theta] defined by a degree-d polynomial f(x) with root m (mod n).",
         why_it_works: "Pairwise sieving over (a, b) looks for smooth values on both the rational side (a - b*m) and the algebraic norm side N(a - b*theta), yielding L_n[1/3, c] subexponential complexity.",
-        when_succeeds: "Dominates general-purpose factorization from ~110-120 digits onward, cracking RSA-130 (1996), RSA-140 (1999), RSA-150 (2004), and larger RSA benchmarks.",
+        when_succeeds: "Dominates general-purpose factorization from ~110-120 digits onward, cracking RSA-130 (1996), RSA-140 (1999), RSA-150 (2004), and 512-bit RSA-155 (1999).",
         when_fails: "Polynomial selection, lattice sieving, and sparse GF(2) Block Lanczos linear algebra carry heavy overhead on numbers under ~100 digits, where MPQS or ECM wins.",
-        history: "Developed by Pollard, Lenstra, Lenstra, Manasse, and Buhler in the early 1990s, GNFS took over the RSA Factoring Challenge starting with RSA-130 in 1996.",
+        complexity: "Achieves L_n[1/3, (64/9)^(1/3)] complexity by replacing integer smoothness with simultaneous smoothness in rational and algebraic number fields.",
+        tradeoffs: "Beats QS/MPQS above roughly 110-120 digits, but its polynomial selection, lattice sieving, filtering, and sparse linear algebra make it overkill for smaller inputs.",
+        history: "Developed by Pollard, Lenstra, Lenstra, Manasse, and Buhler in the early 1990s, GNFS took over the RSA Factoring Challenge starting with RSA-130 in 1996 and proved 512-bit RSA keys breakable with RSA-155 in 1999.",
         collections: &["rsa"],
         methods: &["gnfs"],
         records: &[
             ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
             ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
             ("RSA-150", "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683"),
+            ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"),
         ],
     },
     TopicDef {
@@ -3370,6 +3413,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "By Hasse's theorem, #E(F_p) varies over [p + 1 - 2*sqrt(p), p + 1 + 2*sqrt(p)], giving each random curve an independent chance at a smooth group order.",
         when_succeeds: "Unmatched for finding 15-to-60-digit prime factors inside arbitrarily large composites (including 1000-digit Cunningham numbers).",
         when_fails: "Runtime depends on the smallest prime factor p; on balanced RSA moduli where p ≈ sqrt(n), MPQS or GNFS is asymptotically faster.",
+        complexity: "Runs in L_p[1/2, sqrt(2)] time in the smallest prime factor p rather than n, making it output-sensitive to unbalanced factors.",
+        tradeoffs: "Generalizes Pollard p - 1 by escaping fixed group order p - 1, and pairs with QS/GNFS by peeling medium prime factors before sieving.",
         history: "Introduced by Hendrik Lenstra in 1985, ECM remains the fastest known method for finding medium-sized prime factors (20-70 digits) inside much larger composites.",
         collections: &["rsa", "cunningham"],
         methods: &["ecm"],
@@ -3387,6 +3432,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "Working modulo n computes a^M mod p simultaneously without knowing p; Stage 2 extends Stage 1 to catch one larger prime factor up to B2.",
         when_succeeds: "Splits numbers of any bit length instantaneously whenever p - 1 is B1-smooth (such as F6 = 2^64 + 1 and M29).",
         when_fails: "Fails completely when p - 1 has two large prime factors or a prime above B2, which is why safe primes resist p - 1.",
+        complexity: "Cost is O(B * log B * log^2 n) modular operations, independent of p's digit length when p - 1 is B-smooth.",
+        tradeoffs: "Fastest possible check for smooth p - 1, but superseded on general inputs by ECM (which tries multiple random group orders) and QS/GNFS.",
         history: "Published by John Pollard in 1974, it inspired Lenstra's ECM and remains remarkably effective on numbers like F6 and Cunningham entries with smooth p - 1.",
         collections: &["fermat", "cunningham"],
         methods: &["pm1"],
@@ -3403,6 +3450,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "By the birthday paradox, two iterates collide modulo p after roughly sqrt(pi * p / 2) steps, making gcd(|x - y|, n) expose p long before colliding modulo n.",
         when_succeeds: "Ideal as a fast first-pass splitter for prime factors up to ~20-25 digits, using negligible memory.",
         when_fails: "Stalls on balanced semiprimes whose smallest prime factor exceeds ~25 digits, where O(sqrt(p)) iterations become prohibitive.",
+        complexity: "Expected runtime is O(p^(1/2)) = O(n^(1/4)) modular multiplications in worst-case balanced semiprimes, with O(1) space.",
+        tradeoffs: "Beats trial division dramatically on 10-to-20-digit factors, then hands off to SQUFOF, ECM, or QS once factors exceed ~25 digits.",
         history: "Introduced by John Pollard in 1975 and refined by Richard Brent in 1980 with batched GCDs, Pollard's rho is a standard front-end stage in almost every factoring pipeline.",
         collections: &["rsa", "mersenne"],
         methods: &["pollard"],
@@ -3420,6 +3469,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "Reduced quadratic forms keep all intermediate coefficients bounded by 2*sqrt(kN), enabling fast single-precision arithmetic with zero factor base.",
         when_succeeds: "Blazingly fast for 35-to-62-bit composites and compact embedded/CLI factorizers with minimal memory.",
         when_fails: "Cannot factor perfect squares, may hit a trivial ambiguous form on a given multiplier k, and is outpaced by sieves above ~70 bits.",
+        complexity: "Runs in deterministic O(N^(1/4)) steps with O(1) memory and tiny word-sized intermediate values.",
+        tradeoffs: "Faster than Pollard Rho on balanced 45-to-62-bit semiprimes due to single-precision arithmetic, but replaced by QS/MPQS above ~65-75 bits.",
         history: "Invented by Daniel Shanks in the 1970s (and popularized in Gower & Wagstaff's 2008 analysis), SQUFOF remains one of the fastest 64-bit factoring algorithms.",
         collections: &["rsa"],
         methods: &["squfof"],
@@ -3436,6 +3487,8 @@ const TOPIC_DEFS: &[TopicDef] = &[
         why_it_works: "Every smooth relation x_i^2 ≡ prod p_j^{e_{i,j}} (mod n) becomes a binary parity vector; a GF(2) linear dependency yields an even-exponent product.",
         when_succeeds: "Teaches the exact linear-algebra-mod-2 paradigm behind QS and GNFS on 20-to-40-bit integers.",
         when_fails: "Random residues x^2 mod n have size O(n), making B-smoothness too rare beyond ~45 bits compared to Quadratic Sieve.",
+        complexity: "Achieves rigorous L_n[1/2, sqrt(2)] subexponential complexity in theory, with high practical overhead from unguided random squaring.",
+        tradeoffs: "Provided the theoretical template for congruence-of-squares factoring, then was immediately superseded in practice by Pomerance's Quadratic Sieve.",
         history: "Published by John Dixon in 1981, it provided the first rigorous subexponential complexity proof for congruence-of-squares factoring and directly paved the way for Pomerance's Quadratic Sieve.",
         collections: &["rsa"],
         methods: &["dixon"],
@@ -3495,6 +3548,11 @@ const DID_YOU_KNOW: &[(&str, &str, &str)] = &[
         "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683",
         "RSA-150 (496 bits) was factored into two 75-digit primes in April 2004 using GNFS.",
     ),
+    (
+        "Cryptography",
+        "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897",
+        "RSA-155 (512 bits) was factored in August 1999 using GNFS, proving 512-bit RSA keys breakable in practice.",
+    ),
 ];
 
 const RECORD_ESSAYS: &[(&str, &str, &str)] = &[
@@ -3538,6 +3596,11 @@ const RECORD_ESSAYS: &[(&str, &str, &str)] = &[
         "RSA-150: Pushing Toward 500 Bits",
         "Factored on April 16, 2004 by Kazumaro Aoki and collaborators, RSA-150 (496 bits) sits just shy of the 512-bit RSA-155 milestone.\n\nIts two 75-digit prime factors underscored how optimized lattice sieving and Block Lanczos linear algebra turned 500-bit RSA moduli into achievable targets.",
     ),
+    (
+        "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897",
+        "RSA-155: Breaking the 512-Bit Barrier",
+        "Factored on August 22, 1999 by Herman te Riele's team at CWI and an international collaboration using GNFS, RSA-155 was the first 512-bit RSA Challenge modulus broken.\n\nSplitting RSA-155 into two 78-digit primes accelerated the industry-wide migration away from 512-bit RSA certificates toward 1024-bit and 2048-bit keys.",
+    ),
 ];
 
 const COLLECTIONS: &[CollectionDef] = &[
@@ -3565,7 +3628,7 @@ const COLLECTIONS: &[CollectionDef] = &[
         slug: "rsa",
         title: "RSA Challenge & Educational Semiprimes",
         description: "Historic RSA Factoring Challenge numbers and lab test semiprimes",
-        essay: "The RSA Factoring Challenge published large semiprimes (products of two roughly equal-sized primes) to benchmark real-world integer factorization. From RSA-100 (1991) through RSA-129 (1994) with MPQS, and RSA-130 (1996) through RSA-150 (2004) with GNFS, these milestones chart the evolution of modern sieving.",
+        essay: "The RSA Factoring Challenge published large semiprimes (products of two roughly equal-sized primes) to benchmark real-world integer factorization. From RSA-100 (1991) through RSA-129 (1994) with MPQS, and RSA-130 (1996) through 512-bit RSA-155 (1999) and RSA-150 (2004) with GNFS, these milestones chart the evolution of modern sieving.",
         entries: &[
             ("Lab-4d", "8051", "83 * 97 (Fermat demo)"),
             ("Lab-13d", "1000036000099", "1000003 * 1000033"),
@@ -3576,6 +3639,7 @@ const COLLECTIONS: &[CollectionDef] = &[
             ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557", "130-digit RSA Challenge semiprime (factored 1996, GNFS)"),
             ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471", "140-digit RSA Challenge semiprime (factored 1999, GNFS)"),
             ("RSA-150", "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683", "150-digit RSA Challenge semiprime (factored 2004, GNFS)"),
+            ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897", "155-digit (512-bit) RSA Challenge semiprime (factored 1999, GNFS)"),
         ],
     },
     CollectionDef {
@@ -3601,7 +3665,9 @@ const COLLECTIONS: &[CollectionDef] = &[
         essay: "The Cunningham Project tabulates prime factorizations of b^n +/- 1 for small bases b. Because algebraic identities split many entries partially while leaving large composite cofactors, Cunningham numbers naturally exercise every FactorDB status from P and PRP to CF and FF.",
         entries: &[
             ("2^32 - 1", "4294967295", "3 * 5 * 17 * 257 * 65537"),
-            ("2^64 + 1", "18446744073709551617", "F6"),
+            ("2^61 - 1", "2305843009213693951", "Proven Mersenne prime (P)"),
+            ("2^64 + 1", "18446744073709551617", "F6 (FF: 274177 * 67280421310721)"),
+            ("2^89 - 1", "618970019642690137449562111", "Probable Mersenne prime (PRP)"),
             ("2^96 + 1", "79228162514264337593543950337", "Algebraic + aurifeuillean factors"),
             ("10^12 + 1", "1000000000001", "73 * 137 * 99990001"),
             ("10^18 - 1", "999999999999999999", "Repunit R18 * 9"),
@@ -3853,11 +3919,26 @@ mod tests {
         assert!(rsa_html.contains("RSA-130"));
         assert!(rsa_html.contains("RSA-140"));
         assert!(rsa_html.contains("RSA-150"));
+        assert!(rsa_html.contains("RSA-155"));
+        let cunningham_html = store.render_collection_html("cunningham").unwrap();
+        assert!(cunningham_html.contains("Lifecycle Spotlight"));
+        assert!(cunningham_html.contains("Prime Example (P)"));
+        assert!(cunningham_html.contains("Probable Prime Example (PRP)"));
+        assert!(cunningham_html.contains("Partially Factored Example (CF)"));
+        assert!(cunningham_html.contains("Fully Factored Example (FF)"));
         for slug in ["gnfs", "pollard", "dixon", "squfof", "ecm"] {
             let html = store.render_topic_html(slug).unwrap();
             assert!(
                 html.contains("Algorithm Mechanics"),
                 "missing mechanics in {slug}"
+            );
+            assert!(
+                html.contains("Complexity Intuition"),
+                "missing complexity in {slug}"
+            );
+            assert!(
+                html.contains("Method Trade-offs"),
+                "missing trade-offs in {slug}"
             );
         }
         let gnfs_topic = store.render_topic_html("gnfs").unwrap();
