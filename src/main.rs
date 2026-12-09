@@ -1535,29 +1535,26 @@ where
     Ok(res)
 }
 
-fn handle_pm1(req: Pm1Request) -> Result<(i64, Option<u64>, Option<u64>, Option<i64>), ApiError> {
+async fn handle_pm1(req: Pm1Request) -> Result<Json<math::PollardPm1Result>, ApiError> {
     let n = req.n.ok_or(ApiError(
         StatusCode::BAD_REQUEST,
         "n is required (integer to factor >= 2)",
     ))?;
-    let base = req.base.or(req.a);
-    Ok((n, req.b1, req.b2, base))
+    let (b1, b2, base) = (req.b1, req.b2, req.base.or(req.a));
+    let res = run_cpu_bound(move || math::pollard_p_minus_1(n, b1, b2, base)).await?;
+    Ok(Json(res))
 }
 
 async fn math_pm1_get(
     Query(req): Query<Pm1Request>,
 ) -> Result<Json<math::PollardPm1Result>, ApiError> {
-    let (n, b1, b2, base) = handle_pm1(req)?;
-    let res = run_cpu_bound(move || math::pollard_p_minus_1(n, b1, b2, base)).await?;
-    Ok(Json(res))
+    handle_pm1(req).await
 }
 
 async fn math_pm1_post(
     Json(req): Json<Pm1Request>,
 ) -> Result<Json<math::PollardPm1Result>, ApiError> {
-    let (n, b1, b2, base) = handle_pm1(req)?;
-    let res = run_cpu_bound(move || math::pollard_p_minus_1(n, b1, b2, base)).await?;
-    Ok(Json(res))
+    handle_pm1(req).await
 }
 
 async fn handle_ecm(req: EcmRequest) -> Result<Json<math::EcmResult>, ApiError> {
