@@ -120,6 +120,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/explore/which-algorithm",
     "GET /factordb/guides",
     "GET /factordb/guides/:slug",
+    "GET /factordb/missions",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -2121,6 +2122,10 @@ async fn factordb_guide_page(Path(slug): Path<String>) -> Result<Html<String>, A
     Ok(Html(html))
 }
 
+async fn factordb_missions_page() -> Html<String> {
+    Html(factordb_store().render_missions_html())
+}
+
 async fn factordb_compare_page() -> Html<String> {
     Html(factordb_store().render_compare_html())
 }
@@ -2303,6 +2308,7 @@ fn app() -> Router {
         )
         .route("/factordb/guides", get(factordb_guides_index_page))
         .route("/factordb/guides/:slug", get(factordb_guide_page))
+        .route("/factordb/missions", get(factordb_missions_page))
         .route("/factordb/method/:method", get(factordb_method_page))
         .route("/factordb/history/:n", get(factordb_history_page))
         .route("/factordb/:n", get(factordb_record_page))
@@ -2396,7 +2402,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 103);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 104);
     }
 
     #[tokio::test]
@@ -3223,7 +3229,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 103);
+        assert_eq!(endpoints.len(), 104);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3727,6 +3733,7 @@ mod tests {
             "/factordb/guides/rsa",
             "/factordb/guides/ecm",
             "/factordb/guides/gnfs",
+            "/factordb/missions",
             "/factordb/method/ecm",
             "/factordb/history/1000036000099",
             "/v1/factordb/methods",

@@ -1892,6 +1892,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="learn/advanced">Advanced Track &rarr;</a>
+      <a class="pill" href="missions">Missions</a>
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="guides">Research Guides</a>
       <a class="pill" href="timeline">Timeline</a>
@@ -2164,6 +2165,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../learn">Foundations</a>
+      <a class="pill" href="../missions">Missions</a>
       <a class="pill" href="../explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="../guides">Research Guides</a>
       <a class="pill" href="../compare">Compare</a>
@@ -2444,6 +2446,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="compare">Compare Methods</a>
+      <a class="pill" href="missions">Missions</a>
       <a class="pill" href="learn/advanced">Advanced Track</a>
       <a class="pill" href="highlights">Highlights</a>
     </div>
@@ -2599,6 +2602,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
+      <a class="pill" href="missions">Missions</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="guides">Guides</a>
       <a class="pill" href="learn/advanced">Advanced Track</a>
@@ -2797,6 +2801,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../compare">Compare</a>
+      <a class="pill" href="../missions">Missions</a>
       <a class="pill" href="../guides">Guides</a>
       <a class="pill" href="../learn/advanced">Advanced Track</a>
     </div>
@@ -2917,6 +2922,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
+      <a class="pill" href="missions">Missions</a>
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
     </div>
@@ -3028,6 +3034,229 @@ impl FactorDbStore {
             html_escape(guide.cli_cmd),
             html_escape(guide.advanced_reading),
         ))
+    }
+
+    pub fn render_missions_html(&self) -> String {
+        struct Mission<'a> {
+            id: &'a str,
+            title: &'a str,
+            badge: &'a str,
+            context: &'a str,
+            records: &'a [(&'a str, &'a str)],
+            topics: &'a [(&'a str, &'a str)],
+            challenge: &'a str,
+            answer: &'a str,
+            next_links: &'a [(&'a str, &'a str)],
+        }
+        let missions = [
+            Mission {
+                id: "mission-1",
+                title: "Mission 1: How Would You Factor RSA-140?",
+                badge: "Mission 1 of 3",
+                context: "RSA-140 is a balanced 140-digit (463-bit) RSA Challenge semiprime factored in February 1999. Trace why Pollard Rho, Pollard p - 1, ECM, and even MPQS are outmatched here, and why GNFS won.",
+                records: &[
+                    ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
+                    ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
+                    ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"),
+                ],
+                topics: &[
+                    ("Topic: GNFS", "topics/gnfs"),
+                    ("Guide: GNFS", "guides/gnfs"),
+                    ("Compare: QS vs GNFS", "compare"),
+                    ("Collection: RSA", "collections/rsa"),
+                    ("Timeline", "timeline"),
+                ],
+                challenge: "Why did GNFS defeat both ECM and MPQS on RSA-140?",
+                answer: "Both prime factors of RSA-140 are 70 digits long (too large for ECM, which scales with the smallest factor p) and 140 digits sits well past the ~110-120 digit crossover where GNFS's L_n[1/3, c] complexity overtakes MPQS's L_n[1/2, 1].",
+                next_links: &[
+                    ("Try Wizard (Huge + Balanced)", "explore/which-algorithm?size=huge&balanced=yes&memory=normal"),
+                    ("Next: Mission 2 ↓", "#mission-2"),
+                ],
+            },
+            Mission {
+                id: "mission-2",
+                title: "Mission 2: Why Did ECM Replace Pollard p - 1 for Medium Factors?",
+                badge: "Mission 2 of 3",
+                context: "Pollard's p - 1 (1974) splits F6 instantaneously, yet fails on most composites with 20-to-60-digit factors. Investigate how Hendrik Lenstra's 1985 Elliptic Curve Method solved that single-group limitation.",
+                records: &[
+                    ("CF-32d", "10000030000000000000000007000021"),
+                    ("F6", "18446744073709551617"),
+                    ("M67", "147573952589676412927"),
+                ],
+                topics: &[
+                    ("Topic: Pollard p - 1", "topics/pollard-p1"),
+                    ("Topic: ECM", "topics/ecm"),
+                    ("Guide: ECM", "guides/ecm"),
+                    ("Compare: p - 1 vs ECM", "compare"),
+                ],
+                challenge: "What fundamental constraint traps Pollard p - 1 that ECM escapes?",
+                answer: "Pollard p - 1 works in the fixed group (Z/pZ)* of order p - 1: if p - 1 has a large prime factor, increasing B1 fails. ECM samples random elliptic curves E(F_p) whose group orders vary across [p + 1 - 2*sqrt(p), p + 1 + 2*sqrt(p)], giving repeated independent chances at smoothness.",
+                next_links: &[
+                    ("Try Wizard (Medium Factor)", "explore/which-algorithm?size=large&factor_hint=medium_factor"),
+                    ("Next: Mission 3 ↓", "#mission-3"),
+                ],
+            },
+            Mission {
+                id: "mission-3",
+                title: "Mission 3: From Euler's F5 to the Cunningham Project",
+                badge: "Mission 3 of 3",
+                context: "Follow the three-century arc from Leonhard Euler's 1732 modular-divisor proof on F5 = 2^32 + 1 through Landry's F6 (1880), Morrison & Brillhart's CFRAC on F7 (1970), and modern Cunningham lifecycle tracking.",
+                records: &[
+                    ("F5", "4294967297"),
+                    ("F6", "18446744073709551617"),
+                    ("F7", "340282366920938463463374607431768211457"),
+                    ("10^12 + 1", "1000000000001"),
+                ],
+                topics: &[
+                    ("Topic: Fermat", "topics/fermat"),
+                    ("Collection: Fermat", "collections/fermat"),
+                    ("Collection: Cunningham", "collections/cunningham"),
+                    ("Timeline", "timeline"),
+                ],
+                challenge: "How does the Cunningham collection demonstrate every FactorDB lifecycle state in one place?",
+                answer: "Cunningham entries span proven primes P (2^61 - 1), probable primes PRP (2^89 - 1), partially factored composites CF (10^12 + 1 with factor 73 and an 11-digit cofactor), and fully factored entries FF (F6 = 274177 × 67280421310721).",
+                next_links: &[
+                    ("Explore Cunningham Spotlight", "collections/cunningham"),
+                    ("Guided Investigation ↓", "#investigation-m127"),
+                ],
+            },
+        ];
+
+        let mut cards = String::new();
+        for m in &missions {
+            let mut rec_pills = String::new();
+            for (lbl, n_str) in m.records {
+                let st_badge = self
+                    .lookup(n_str)
+                    .map(|r| {
+                        let st = status_label(r.record.status);
+                        format!(" <span class=\"badge badge-{st}\">{st}</span>")
+                    })
+                    .unwrap_or_default();
+                rec_pills.push_str(&format!(
+                    "<a class=\"pill\" href=\"{}\">{}{}</a> ",
+                    html_escape(n_str),
+                    html_escape(lbl),
+                    st_badge
+                ));
+            }
+            let topic_pills: String = m
+                .topics
+                .iter()
+                .map(|(lbl, href)| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(href),
+                        html_escape(lbl)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            let next_pills: String = m
+                .next_links
+                .iter()
+                .map(|(lbl, href)| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(href),
+                        html_escape(lbl)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+
+            cards.push_str(&format!(
+                "<section id=\"{}\" class=\"panel\"><span class=\"muted\">{}</span><h2>{}</h2><p><strong>Context:</strong> {}</p><p><strong>Records to Explore:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{rec_pills}</div><p><strong>Topics &amp; Tools:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{topic_pills}</div><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p></div></details></div><div class=\"lesson-complete\"><strong>Where Next?</strong><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></div></section>",
+                html_escape(m.id),
+                html_escape(m.badge),
+                html_escape(m.title),
+                html_escape(m.context),
+                html_escape(m.challenge),
+                html_escape(m.answer),
+            ));
+        }
+
+        let m127_n = "170141183460469231731687303715884105727";
+        let m127_badge = self
+            .lookup(m127_n)
+            .map(|r| {
+                let st = status_label(r.record.status);
+                format!("<span class=\"badge badge-{st}\">{st}</span>")
+            })
+            .unwrap_or_default();
+
+        format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research Missions &amp; Investigations — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">&larr; FactorDB Index</a>
+      <h1>Research Missions &amp; Guided Investigations</h1>
+      <p class="muted">Goal-driven journeys connecting records, topics, algorithm comparisons, and historical essays</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="guides">Guides</a>
+      <a class="pill" href="explore/which-algorithm">Wizard</a>
+      <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="timeline">Timeline</a>
+    </div>
+  </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Missions</span><strong>3</strong></div>
+    <div class="card"><span class="label">Investigations</span><strong>1</strong></div>
+    <div class="card"><span class="label">Mode</span><strong>Zero-JS Self-Check</strong></div>
+  </section>
+  <section class="panel">
+    <h2>Jump To</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="#mission-1">Mission 1: RSA-140</a>
+      <a class="pill" href="#mission-2">Mission 2: ECM vs p - 1</a>
+      <a class="pill" href="#mission-3">Mission 3: Euler &rarr; Cunningham</a>
+      <a class="pill" href="#investigation-m127">Investigation: M127</a>
+    </div>
+  </section>
+  {cards}
+  <section id="investigation-m127" class="panel">
+    <span class="muted">Guided Investigation</span>
+    <h2>Investigate Why M127 Was So Important {m127_badge}</h2>
+    <p>Open-ended investigation: use the Mersenne topic, collection, historical essay, and 1876 timeline milestone to piece together why Édouard Lucas's proof of <code>M127 = 2^127 - 1</code> reshaped computational number theory.</p>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+      <a class="pill" href="topics/mersenne">Topic: Mersenne Primes</a>
+      <a class="pill" href="collections/mersenne">Collection: Mersenne</a>
+      <a class="pill" href="{m127_n}">Record &amp; Essay: M127</a>
+      <a class="pill" href="timeline">Timeline: 1876 Milestone</a>
+    </div>
+    <div class="challenge-box">
+      <strong>Investigation Question</strong>
+      <p style="margin:0.35rem 0 0.5rem;">Why is M127 a turning point in both primality-proving methods and the pre-computer prime record?</p>
+      <details class="reveal">
+        <summary>Reveal Answer</summary>
+        <div class="reveal-body">
+          <p style="margin:0.45rem 0 0;">Lucas proved M127 prime by hand in 1876 using the sequence test that became the deterministic Lucas-Lehmer test. M127 held the largest-known-prime record for 75 years (until 1951) and remains the largest prime ever proved without electronic computers.</p>
+        </div>
+      </details>
+    </div>
+    <div class="lesson-complete">
+      <strong>Where Next?</strong>
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+        <a class="pill" href="learn">Foundations Track</a>
+        <a class="pill" href="learn/advanced">Advanced Track</a>
+        <a class="pill" href="highlights">Highlights</a>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>"##
+        )
     }
 
     pub fn render_topic_html(&self, slug: &str) -> Result<String, MathError> {
@@ -4955,6 +5184,13 @@ mod tests {
         assert!(rsa_guide.contains("Research Guide: RSA Factoring Challenge"));
         assert!(rsa_guide.contains("RSA-155"));
         assert!(store.render_guide_html("unknown").is_err());
+        let missions_html = store.render_missions_html();
+        assert!(missions_html.contains("Research Missions &amp; Guided Investigations"));
+        assert!(missions_html.contains("Mission 1: How Would You Factor RSA-140?"));
+        assert!(missions_html
+            .contains("Mission 2: Why Did ECM Replace Pollard p - 1 for Medium Factors?"));
+        assert!(missions_html.contains("Mission 3: From Euler&#39;s F5 to the Cunningham Project"));
+        assert!(missions_html.contains("Investigate Why M127 Was So Important"));
         let ecm_topic = store.render_topic_html("ecm").unwrap();
         assert!(ecm_topic.contains("Milestones &amp; Evolution"));
         assert!(ecm_topic.contains("Featured Essays"));
