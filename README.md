@@ -946,6 +946,9 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
   - `/factordb/compare` — Side-by-Side Algorithm Comparisons (`Rho vs p−1`, `p−1 vs ECM`, `Dixon vs QS`, `QS vs GNFS`)
   - `/factordb/explore/which-algorithm` — Zero-JS Algorithm Selection Wizard
   - `/factordb/guides` & `/factordb/guides/:slug` — Guided Research Paths (`rsa`, `ecm`, `gnfs`)
+  - `/factordb/missions` — Research Missions (`RSA-140`, `ECM vs p−1`, `Euler -> Cunningham`) & `M127` Guided Investigation
+  - `/factordb/paths` — Curated Exploration Paths (`Cryptography`, `Factorization`, `Prime Discovery`, `Fermat & Cunningham`)
+  - `/factordb/map` — Central Knowledge Map across collections, topics, methods, records, and learning journeys
 
 ### Snapshot Persistence
 
@@ -1010,7 +1013,7 @@ location /crypto-api/v1/math/ {
 }
 
 # Public FactorDB read endpoints and educational HTML routes; submit & improve require auth_basic below
-location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|explore/which-algorithm|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
+location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|explore/which-algorithm|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
     rewrite ^/crypto-api(/.*)$ $1 break;
     proxy_pass http://127.0.0.1:8089;
 

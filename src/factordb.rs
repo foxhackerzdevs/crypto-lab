@@ -1314,6 +1314,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="map">Map</a>
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="guides">Guides</a>
@@ -1893,6 +1894,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="learn/advanced">Advanced Track &rarr;</a>
+      <a class="pill" href="map">Knowledge Map</a>
       <a class="pill" href="paths">Exploration Paths</a>
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
@@ -1924,6 +1926,7 @@ impl FactorDbStore {
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="map">Map</a>
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="guides">Guides</a>
@@ -2168,6 +2171,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../learn">Foundations</a>
+      <a class="pill" href="../map">Knowledge Map</a>
       <a class="pill" href="../paths">Exploration Paths</a>
       <a class="pill" href="../missions">Missions</a>
       <a class="pill" href="../explore/which-algorithm">Algorithm Wizard</a>
@@ -3210,6 +3214,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="guides">Guides</a>
+      <a class="pill" href="map">Map</a>
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="compare">Compare</a>
@@ -3402,6 +3407,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="missions">Missions</a>
+      <a class="pill" href="map">Knowledge Map</a>
       <a class="pill" href="guides">Guides</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="timeline">Timeline</a>
@@ -3425,6 +3431,164 @@ impl FactorDbStore {
 </body>
 </html>"##,
             paths.len()
+        )
+    }
+
+    pub fn render_map_html(&self) -> String {
+        let stats = self.stats();
+        let col_pills: String = COLLECTIONS
+            .iter()
+            .map(|c| {
+                format!(
+                    "<a class=\"pill\" href=\"collections/{}\">{} ({})</a>",
+                    html_escape(c.slug),
+                    html_escape(c.title),
+                    c.entries.len()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let topic_pills: String = TOPIC_DEFS
+            .iter()
+            .map(|t| {
+                format!(
+                    "<a class=\"pill\" href=\"topics/{}\">{}</a>",
+                    html_escape(t.slug),
+                    html_escape(t.title)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let guide_pills: String = RESEARCH_GUIDES
+            .iter()
+            .map(|g| {
+                format!(
+                    "<a class=\"pill\" href=\"guides/{}\">{}</a>",
+                    html_escape(g.slug),
+                    html_escape(g.slug.to_uppercase().as_str())
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let mut rel_rows = String::new();
+        for t in TOPIC_DEFS {
+            let mut rec_links = String::new();
+            for (lbl, n_str) in t.records.iter().take(4) {
+                let st_badge = self
+                    .lookup(n_str)
+                    .map(|r| {
+                        let st = status_label(r.record.status);
+                        format!(" <span class=\"badge badge-{st}\">{st}</span>")
+                    })
+                    .unwrap_or_default();
+                rec_links.push_str(&format!(
+                    "<a class=\"pill\" href=\"{}\">{}{}</a> ",
+                    html_escape(n_str),
+                    html_escape(lbl),
+                    st_badge
+                ));
+            }
+            let methods_str: String = t
+                .methods
+                .iter()
+                .map(|m| {
+                    let m_esc = html_escape(m);
+                    format!("<a href=\"method/{m_esc}\"><code>{m_esc}</code></a>")
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            rel_rows.push_str(&format!(
+                "<tr><td><strong><a href=\"topics/{}\">{}</a></strong></td><td>{methods_str}</td><td><div style=\"display:flex;gap:0.35rem;flex-wrap:wrap;\">{rec_links}</div></td></tr>",
+                html_escape(t.slug),
+                html_escape(t.title),
+            ));
+        }
+
+        format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knowledge Map — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">&larr; FactorDB Index</a>
+      <h1>Knowledge Map</h1>
+      <p class="muted">Central navigation hub across collections, topics, methods, records, guides, missions, and exploration paths</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="paths">Paths</a>
+      <a class="pill" href="missions">Missions</a>
+      <a class="pill" href="explore/which-algorithm">Wizard</a>
+      <a class="pill" href="timeline">Timeline</a>
+    </div>
+  </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Collections</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Topics</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Research Guides</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Stored Records</span><strong>{}</strong></div>
+  </section>
+  <section class="panel">
+    <h2>1. Collections</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{col_pills}</div>
+  </section>
+  <section class="panel">
+    <h2>2. Topics &amp; Algorithms</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{topic_pills}</div>
+  </section>
+  <section class="panel">
+    <h2>3. Learning &amp; Guided Journeys</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="learn">Foundations Learn (7 Lessons)</a>
+      <a class="pill" href="learn/advanced">Advanced Factoring Track + Case Studies</a>
+      <a class="pill" href="missions">Research Missions &amp; M127 Investigation</a>
+      <a class="pill" href="paths">Exploration Paths (4 Routes)</a>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>4. Tools, Research Guides &amp; Analytics</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="timeline">Historical Breakthroughs Timeline</a>
+      <a class="pill" href="compare">Side-by-Side Comparisons</a>
+      <a class="pill" href="explore/which-algorithm">Algorithm Selection Wizard</a>
+      <a class="pill" href="guides">All Research Guides</a>
+      {guide_pills}
+      <a class="pill" href="dashboard">Dashboard</a>
+      <a class="pill" href="highlights">Highlights</a>
+      <a class="pill" href="methods">Method Leaderboard</a>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>5. Path Overlay</h2>
+    <p class="muted">Jump straight into a curated path across the map:</p>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="paths#path-crypto">Cryptography Path (Semiprimes &rarr; RSA-155)</a>
+      <a class="pill" href="paths#path-factor">Factorization Path (Rho &rarr; GNFS)</a>
+      <a class="pill" href="paths#path-primes">Prime Discovery Path (Mersenne &rarr; M127)</a>
+      <a class="pill" href="paths#path-fermat">Fermat &amp; Cunningham Path (F5 &rarr; Lifecycle)</a>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>6. Topic &rarr; Method &rarr; Record Relationships</h2>
+    <table>
+      <thead><tr><th>Topic</th><th>Methods</th><th>Representative Records</th></tr></thead>
+      <tbody>{rel_rows}</tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>"##,
+            COLLECTIONS.len(),
+            TOPIC_DEFS.len(),
+            RESEARCH_GUIDES.len(),
+            stats.records
         )
     }
 
@@ -5366,6 +5530,13 @@ mod tests {
         assert!(paths_html.contains("Path 2: Factorization Algorithms"));
         assert!(paths_html.contains("Path 3: Prime Discovery"));
         assert!(paths_html.contains("Path 4: Fermat &amp; Cunningham"));
+        let map_html = store.render_map_html();
+        assert!(map_html.contains("Knowledge Map"));
+        assert!(map_html.contains("1. Collections"));
+        assert!(map_html.contains("2. Topics &amp; Algorithms"));
+        assert!(map_html.contains("3. Learning &amp; Guided Journeys"));
+        assert!(map_html.contains("5. Path Overlay"));
+        assert!(map_html.contains("6. Topic &rarr; Method &rarr; Record Relationships"));
         let ecm_topic = store.render_topic_html("ecm").unwrap();
         assert!(ecm_topic.contains("Milestones &amp; Evolution"));
         assert!(ecm_topic.contains("Featured Essays"));
