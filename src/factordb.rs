@@ -1314,6 +1314,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="paths">Paths</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="guides">Guides</a>
       <a class="pill" href="dashboard">Dashboard</a>
@@ -1892,6 +1893,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="learn/advanced">Advanced Track &rarr;</a>
+      <a class="pill" href="paths">Exploration Paths</a>
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="guides">Research Guides</a>
@@ -1922,6 +1924,7 @@ impl FactorDbStore {
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
+      <a class="pill" href="paths">Paths</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="guides">Guides</a>
       <a class="pill" href="dashboard">Dashboard</a>
@@ -2165,6 +2168,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../learn">Foundations</a>
+      <a class="pill" href="../paths">Exploration Paths</a>
       <a class="pill" href="../missions">Missions</a>
       <a class="pill" href="../explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="../guides">Research Guides</a>
@@ -2801,6 +2805,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../compare">Compare</a>
+      <a class="pill" href="../paths">Paths</a>
       <a class="pill" href="../missions">Missions</a>
       <a class="pill" href="../guides">Guides</a>
       <a class="pill" href="../learn/advanced">Advanced Track</a>
@@ -2922,6 +2927,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
+      <a class="pill" href="paths">Exploration Paths</a>
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
@@ -3204,6 +3210,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="guides">Guides</a>
+      <a class="pill" href="paths">Paths</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="compare">Compare</a>
       <a class="pill" href="timeline">Timeline</a>
@@ -3249,6 +3256,7 @@ impl FactorDbStore {
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
         <a class="pill" href="learn">Foundations Track</a>
         <a class="pill" href="learn/advanced">Advanced Track</a>
+        <a class="pill" href="paths">Exploration Paths</a>
         <a class="pill" href="highlights">Highlights</a>
       </div>
     </div>
@@ -3256,6 +3264,167 @@ impl FactorDbStore {
 </main>
 </body>
 </html>"##
+        )
+    }
+
+    pub fn render_paths_html(&self) -> String {
+        struct PathStep<'a> {
+            label: &'a str,
+            href: &'a str,
+        }
+        struct ExplorationPath<'a> {
+            id: &'a str,
+            title: &'a str,
+            goal: &'a str,
+            steps: &'a [PathStep<'a>],
+            follow_up: &'a [(&'a str, &'a str)],
+        }
+        let paths = [
+            ExplorationPath {
+                id: "path-crypto",
+                title: "Path 1: Cryptography",
+                goal: "Understand why integer factorization underpins RSA security—from balanced semiprimes to 512-bit GNFS breakthroughs.",
+                steps: &[
+                    PathStep { label: "1. Semiprimes (Foundations)", href: "learn#step-1" },
+                    PathStep { label: "2. RSA Topic", href: "topics/rsa" },
+                    PathStep { label: "3. RSA Collection", href: "collections/rsa" },
+                    PathStep { label: "4. RSA-100", href: "1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139" },
+                    PathStep { label: "5. RSA-129", href: "114381625757888867669235779976146612010218296721242362562561842935706935245733897830597123563958705058989075147599290026879543541" },
+                    PathStep { label: "6. GNFS Topic", href: "topics/gnfs" },
+                    PathStep { label: "7. RSA-155", href: "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897" },
+                ],
+                follow_up: &[
+                    ("Guide: RSA", "guides/rsa"),
+                    ("Mission 1: RSA-140", "missions#mission-1"),
+                ],
+            },
+            ExplorationPath {
+                id: "path-factor",
+                title: "Path 2: Factorization Algorithms",
+                goal: "Learn how factoring methods evolved from O(sqrt(p)) cycle detection to subexponential number-field sieving, and when each applies.",
+                steps: &[
+                    PathStep { label: "1. Pollard Rho", href: "topics/pollard" },
+                    PathStep { label: "2. Pollard p - 1", href: "topics/pollard-p1" },
+                    PathStep { label: "3. Lenstra ECM", href: "topics/ecm" },
+                    PathStep { label: "4. Quadratic Sieve", href: "topics/qs" },
+                    PathStep { label: "5. GNFS", href: "topics/gnfs" },
+                ],
+                follow_up: &[
+                    ("Algorithm Wizard", "explore/which-algorithm"),
+                    ("Compare Methods", "compare"),
+                    ("Mission 2: ECM vs p - 1", "missions#mission-2"),
+                ],
+            },
+            ExplorationPath {
+                id: "path-primes",
+                title: "Path 3: Prime Discovery",
+                goal: "Understand the search for giant primes, deterministic Lucas-Lehmer certification, and the Euclid-Euler link to perfect numbers.",
+                steps: &[
+                    PathStep { label: "1. Mersenne Topic", href: "topics/mersenne" },
+                    PathStep { label: "2. M127 Record", href: "170141183460469231731687303715884105727" },
+                    PathStep { label: "3. Prime Testing & Lucas-Lehmer", href: "learn#step-4" },
+                    PathStep { label: "4. Mersenne Collection", href: "collections/mersenne" },
+                ],
+                follow_up: &[
+                    ("Investigation: Why M127 Mattered", "missions#investigation-m127"),
+                    ("Timeline", "timeline"),
+                ],
+            },
+            ExplorationPath {
+                id: "path-fermat",
+                title: "Path 4: Fermat & Cunningham",
+                goal: "Follow the three-century evolution of factorization research from Euler's 1732 F5 divisor theorem to modern Cunningham lifecycle tracking.",
+                steps: &[
+                    PathStep { label: "1. F5 (Euler 1732)", href: "4294967297" },
+                    PathStep { label: "2. F6 (Landry 1880)", href: "18446744073709551617" },
+                    PathStep { label: "3. F7 (CFRAC 1970)", href: "340282366920938463463374607431768211457" },
+                    PathStep { label: "4. Cunningham Collection & Lifecycle Spotlight", href: "collections/cunningham" },
+                ],
+                follow_up: &[
+                    ("Mission 3: Euler -> Cunningham", "missions#mission-3"),
+                    ("Fermat Topic", "topics/fermat"),
+                ],
+            },
+        ];
+
+        let mut cards = String::new();
+        for (idx, p) in paths.iter().enumerate() {
+            let num = idx + 1;
+            let step_pills: String = p
+                .steps
+                .iter()
+                .map(|s| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(s.href),
+                        html_escape(s.label)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" &rarr; ");
+            let next_pills: String = p
+                .follow_up
+                .iter()
+                .map(|(lbl, href)| {
+                    format!(
+                        "<a class=\"pill\" href=\"{}\">{}</a>",
+                        html_escape(href),
+                        html_escape(lbl)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            cards.push_str(&format!(
+                "<section id=\"{}\" class=\"panel\"><span class=\"muted\">Path {num} of {}</span><h2>{}</h2><p><strong>Goal:</strong> {}</p><p><strong>Route:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;margin-bottom:0.85rem;\">{step_pills}</div><div class=\"lesson-complete\"><strong>Next Steps:</strong><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></div></section>",
+                html_escape(p.id),
+                paths.len(),
+                html_escape(p.title),
+                html_escape(p.goal),
+            ));
+        }
+
+        format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exploration Paths — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">&larr; FactorDB Index</a>
+      <h1>Exploration Paths</h1>
+      <p class="muted">Four curated routes through the FactorDB knowledge graph—choose a direction and follow it step by step</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="missions">Missions</a>
+      <a class="pill" href="guides">Guides</a>
+      <a class="pill" href="explore/which-algorithm">Wizard</a>
+      <a class="pill" href="timeline">Timeline</a>
+    </div>
+  </header>
+  <section class="stats-grid">
+    <div class="card"><span class="label">Curated Paths</span><strong>{}</strong></div>
+    <div class="card"><span class="label">Mode</span><strong>Zero-JS Guided Routes</strong></div>
+  </section>
+  <section class="panel">
+    <h2>Choose a Direction</h2>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="#path-crypto">1. Cryptography</a>
+      <a class="pill" href="#path-factor">2. Factorization Algorithms</a>
+      <a class="pill" href="#path-primes">3. Prime Discovery</a>
+      <a class="pill" href="#path-fermat">4. Fermat &amp; Cunningham</a>
+    </div>
+  </section>
+  {cards}
+</main>
+</body>
+</html>"##,
+            paths.len()
         )
     }
 
@@ -5191,6 +5360,12 @@ mod tests {
             .contains("Mission 2: Why Did ECM Replace Pollard p - 1 for Medium Factors?"));
         assert!(missions_html.contains("Mission 3: From Euler&#39;s F5 to the Cunningham Project"));
         assert!(missions_html.contains("Investigate Why M127 Was So Important"));
+        let paths_html = store.render_paths_html();
+        assert!(paths_html.contains("Exploration Paths"));
+        assert!(paths_html.contains("Path 1: Cryptography"));
+        assert!(paths_html.contains("Path 2: Factorization Algorithms"));
+        assert!(paths_html.contains("Path 3: Prime Discovery"));
+        assert!(paths_html.contains("Path 4: Fermat &amp; Cunningham"));
         let ecm_topic = store.render_topic_html("ecm").unwrap();
         assert!(ecm_topic.contains("Milestones &amp; Evolution"));
         assert!(ecm_topic.contains("Featured Essays"));
