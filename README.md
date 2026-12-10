@@ -1,6 +1,6 @@
 # crypto-lab
 
-A small self-hosted Rust service for hashing, HMAC, and number-theoretic cryptography exploration (FoxMath algorithms). It is designed to run alongside `lab-api` on the same EC2 instance without a database, queue, container, or monitoring stack.
+A self-hosted Rust computational number theory, cryptography, and FactorDB learning platform (FoxMath algorithms, persistent factorizations, collections, topics, historical timelines, comparisons, and guided exploration). Designed to run alongside `lab-api` on EC2 without an external database, queue, or container stack.
 
 ## Architecture
 
@@ -60,6 +60,17 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET / POST | `/v1/math/dixon` | Configurable (Public or Basic Auth) | Dixon's random squares integer factorization with factor base and linear algebra over GF(2) |
 | GET / POST | `/v1/math/qs` | Configurable (Public or Basic Auth) | Quadratic Sieve (QS) integer factorization over polynomial sieve array and GF(2) linear algebra |
 | GET / POST | `/v1/math/squfof` | Configurable (Public or Basic Auth) | Shanks's square forms factorization (SQUFOF) with binary quadratic form infrastructure |
+| GET | `/v1/factordb/lookup` | Public | Query FactorDB record, status (`U`/`P`/`PRP`/`C`/`CF`/`FF`), and factor tree |
+| GET | `/v1/factordb/status` | Public | Lightweight FactorDB status check |
+| GET | `/v1/factordb/history` | Public | Discovery timeline & provenance events for `n` |
+| GET | `/v1/factordb/stats` | Public | Aggregate FactorDB counts |
+| GET | `/v1/factordb/recent` | Public | Recently updated FactorDB records |
+| GET | `/v1/factordb/methods` | Public | Method leaderboard statistics |
+| GET | `/v1/factordb/completions` | Public | Recent `FF` completions |
+| GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
+| POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
+| POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/explore/which-algorithm`, `/guides`, `/topics`, `/collections`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -77,7 +88,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.14.2",
+  "version": "0.17.0",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
@@ -922,6 +933,32 @@ Authentication (HTTP Basic Auth) is enforced exclusively upstream at Nginx for p
 
 The service is intentionally not a wallet, miner, exchange, payment processor, or key-management system. Do not send private keys or production secrets to it.
 
+## FactorDB Knowledge Graph & Learning Platform
+
+`crypto-lab` includes a zero-JS, server-rendered FactorDB explorer and computational number theory curriculum under `/factordb`:
+
+- **Explorer & Analytics**: `/factordb`, `/factordb/dashboard`, `/factordb/highlights`, `/factordb/recent`, `/factordb/partially-factored`, `/factordb/completions`, `/factordb/largest`, `/factordb/methods`, `/factordb/method/:method`, `/factordb/:n`, `/factordb/history/:n`
+- **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
+- **Learning & Exploration**:
+  - `/factordb/learn` — 7-lesson Foundations curriculum with difficulty badges, challenges, `<details>` reveal-answer blocks, hints, and `foxmath` exercises
+  - `/factordb/learn/advanced` — 7-lesson Advanced Factoring Track (`Pollard Rho` → `GNFS`) + interactive algorithm-selection Case Studies
+  - `/factordb/timeline` — Historical Breakthroughs Timeline (`1732 F5` → `2004 RSA-150`)
+  - `/factordb/compare` — Side-by-Side Algorithm Comparisons (`Rho vs p−1`, `p−1 vs ECM`, `Dixon vs QS`, `QS vs GNFS`)
+  - `/factordb/explore/which-algorithm` — Zero-JS Algorithm Selection Wizard
+  - `/factordb/guides` & `/factordb/guides/:slug` — Guided Research Paths (`rsa`, `ecm`, `gnfs`)
+
+### Snapshot Persistence
+
+FactorDB records persist atomically to JSON using the following path precedence:
+
+1. `CRYPTO_LAB_FACTORDB_PATH` (explicit override)
+2. `/var/lib/crypto-lab/factordb.json` (when `/var/lib/crypto-lab` exists)
+3. `$LOCALAPPDATA/crypto-lab/factordb.json` (Windows)
+4. `$XDG_DATA_HOME/crypto-lab/factordb.json` (Linux / Termux)
+5. `$HOME/.local/share/crypto-lab/factordb.json` (fallback)
+
+If persistence fails at runtime, the error is logged to stderr while the in-memory database continues serving requests.
+
 ## Nginx routing
 
 A representative location configuration from the production server (`/etc/nginx/conf.d/abhrankan.conf`) is:
@@ -962,6 +999,22 @@ location /crypto-api/v1/math/ {
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 30s;
+    proxy_send_timeout 30s;
+}
+
+# Public FactorDB read endpoints and educational HTML routes; submit & improve require auth_basic below
+location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|explore/which-algorithm|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
+    rewrite ^/crypto-api(/.*)$ $1 break;
+    proxy_pass http://127.0.0.1:8089;
+
+    proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
