@@ -111,6 +111,8 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/methods",
     "GET /factordb/collections",
     "GET /factordb/collections/:slug",
+    "GET /factordb/workspaces",
+    "GET /factordb/workspaces/:slug",
     "GET /factordb/topics",
     "GET /factordb/topics/:slug",
     "GET /factordb/learn",
@@ -2073,6 +2075,15 @@ async fn factordb_collections_index_page() -> Html<String> {
     Html(factordb_store().render_collections_index_html())
 }
 
+async fn factordb_workspaces_index_page() -> Html<String> {
+    Html(factordb_store().render_workspaces_index_html())
+}
+
+async fn factordb_workspace_page(Path(slug): Path<String>) -> Result<Html<String>, ApiError> {
+    let html = factordb_store().render_workspace_html(&slug)?;
+    Ok(Html(html))
+}
+
 async fn factordb_collection_page(Path(slug): Path<String>) -> Result<Html<String>, ApiError> {
     let html = factordb_store().render_collection_html(&slug)?;
     Ok(Html(html))
@@ -2318,6 +2329,8 @@ fn app() -> Router {
             "/factordb/collections",
             get(factordb_collections_index_page),
         )
+        .route("/factordb/workspaces", get(factordb_workspaces_index_page))
+        .route("/factordb/workspaces/:slug", get(factordb_workspace_page))
         .route("/factordb/collections/:slug", get(factordb_collection_page))
         .route("/factordb/topics", get(factordb_topics_index_page))
         .route("/factordb/topics/:slug", get(factordb_topic_page))
@@ -2434,7 +2447,17 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 107);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), ENDPOINTS.len());
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /factordb/workspaces"));
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /factordb/workspaces/:slug"));
     }
 
     #[tokio::test]
@@ -3261,7 +3284,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 107);
+        assert_eq!(endpoints.len(), ENDPOINTS.len());
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3743,6 +3766,10 @@ mod tests {
             "/factordb/largest",
             "/factordb/methods",
             "/factordb/collections",
+            "/factordb/workspaces",
+            "/factordb/workspaces/gnfs",
+            "/factordb/workspaces/ecm",
+            "/factordb/workspaces/rsa",
             "/factordb/collections/mersenne",
             "/factordb/collections/rsa",
             "/factordb/collections/fermat",

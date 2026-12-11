@@ -70,7 +70,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/explore/which-algorithm`, `/guides`, `/topics`, `/collections`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/explore/which-algorithm`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -939,6 +939,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 - **Explorer & Analytics**: `/factordb`, `/factordb/dashboard`, `/factordb/highlights`, `/factordb/recent`, `/factordb/partially-factored`, `/factordb/completions`, `/factordb/largest`, `/factordb/methods`, `/factordb/method/:method`, `/factordb/:n`, `/factordb/history/:n`
 - **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
+- **Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`gnfs`, `ecm`, `rsa`). Each dossier brings canonical FactorDB records together with connected topics, guides, comparisons, timeline milestones, missions, and graph-scored recommendations.
 - **Learning & Exploration**:
   - `/factordb/learn` — 7-lesson Foundations curriculum with difficulty badges, challenges, `<details>` reveal-answer blocks, hints, and `foxmath` exercises
   - `/factordb/learn/advanced` — 7-lesson Advanced Factoring Track (`Pollard Rho` → `GNFS`) + interactive algorithm-selection Case Studies

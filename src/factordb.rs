@@ -915,6 +915,7 @@ impl FactorDbStore {
       <a class="pill" href="factordb/largest">Largest</a>
       <a class="pill" href="factordb/methods">Methods</a>
       <a class="pill" href="factordb/collections">Collections</a>
+      <a class="pill" href="factordb/workspaces">Research Workspaces</a>
       <a class="pill" href="factordb/topics">Topics</a>
       <a class="pill" href="factordb/learn">Learn</a>
       <a class="pill" href="factordb/recent">Recent</a>
@@ -942,6 +943,11 @@ impl FactorDbStore {
       <a class="pill" href="factordb/collections/fermat">Fermat</a>
       <a class="pill" href="factordb/collections/cunningham">Cunningham</a>
     </div>
+  </section>
+  <section class="panel">
+    <h2>Research Workspaces</h2>
+    <p class="muted">Bring records, methods, guides, comparisons, and milestones together around one investigation.</p>
+    <a class="pill" href="factordb/workspaces">Browse research workspaces</a>
   </section>
   <section class="panel">
     <h2>Recent Records <a class="pill" style="float:right;font-weight:400" href="factordb/recent">All Recent →</a></h2>
@@ -2428,7 +2434,8 @@ impl FactorDbStore {
                 .collect::<Vec<_>>()
                 .join(" ");
             rows.push_str(&format!(
-                "<section class=\"panel\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;\"><span class=\"badge\">{}</span>{st_badge}</div><h2 style=\"margin-top:0.4rem;\">{}</h2><p>{}</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{}\">Record: {}</a>{extra_links}</div></section>",
+                "<section id=\"milestone-{}\" class=\"panel\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;\"><span class=\"badge\">{}</span>{st_badge}</div><h2 style=\"margin-top:0.4rem;\">{}</h2><p>{}</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{}\">Record: {}</a>{extra_links}</div></section>",
+                html_escape(m.year),
                 html_escape(m.year),
                 html_escape(m.title),
                 html_escape(m.summary),
@@ -2476,6 +2483,7 @@ impl FactorDbStore {
 
     pub fn render_compare_html(&self) -> String {
         struct Comparison<'a> {
+            anchor: &'a str,
             title: &'a str,
             left_name: &'a str,
             right_name: &'a str,
@@ -2484,6 +2492,7 @@ impl FactorDbStore {
         }
         let comparisons = [
             Comparison {
+                anchor: "comparison-rho-vs-pm1",
                 title: "Pollard Rho vs Pollard p - 1",
                 left_name: "Pollard Rho",
                 right_name: "Pollard p - 1",
@@ -2503,6 +2512,7 @@ impl FactorDbStore {
                 ],
             },
             Comparison {
+                anchor: "comparison-pm1-vs-ecm",
                 title: "Pollard p - 1 vs Lenstra ECM",
                 left_name: "Pollard p - 1",
                 right_name: "Lenstra ECM",
@@ -2522,6 +2532,7 @@ impl FactorDbStore {
                 ],
             },
             Comparison {
+                anchor: "comparison-dixon-vs-qs",
                 title: "Dixon's Method vs Quadratic Sieve (QS)",
                 left_name: "Dixon's Method",
                 right_name: "Quadratic Sieve (QS)",
@@ -2541,6 +2552,7 @@ impl FactorDbStore {
                 ],
             },
             Comparison {
+                anchor: "comparison-qs-vs-gnfs",
                 title: "Quadratic Sieve vs General Number Field Sieve (GNFS)",
                 left_name: "Quadratic Sieve (MPQS)",
                 right_name: "GNFS",
@@ -2585,7 +2597,8 @@ impl FactorDbStore {
                 .collect::<Vec<_>>()
                 .join(" ");
             panels.push_str(&format!(
-                "<section class=\"panel\"><h2>{}</h2><table><thead><tr><th>Dimension</th><th>{}</th><th>{}</th></tr></thead><tbody>{trs}</tbody></table><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.75rem;\">{link_pills}</div></section>",
+                "<section class=\"panel\"><h2 id=\"{}\">{}</h2><table><thead><tr><th>Dimension</th><th>{}</th><th>{}</th></tr></thead><tbody>{trs}</tbody></table><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.75rem;\">{link_pills}</div></section>",
+                html_escape(c.anchor),
                 html_escape(c.title),
                 html_escape(c.left_name),
                 html_escape(c.right_name)
@@ -4002,6 +4015,400 @@ impl FactorDbStore {
         }
     }
 
+    pub fn render_workspaces_index_html(&self) -> String {
+        let rows = WORKSPACES
+            .iter()
+            .map(|workspace| {
+                let focus = workspace
+                    .topics
+                    .iter()
+                    .filter_map(|slug| TOPIC_DEFS.iter().find(|topic| topic.slug == *slug))
+                    .map(|topic| html_escape(topic.title))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                format!(
+                    "<article class=\"workspace-row\"><div class=\"workspace-row-title\"><span class=\"workspace-code\">{}</span><h2><a href=\"workspaces/{}\">{}</a></h2></div><div><p>{}</p><p class=\"muted workspace-meta\">{} records · {} topics · {} guides</p></div><a class=\"workspace-open\" href=\"workspaces/{}\">Open dossier <span aria-hidden=\"true\">&rarr;</span></a><span class=\"workspace-focus\">{focus}</span></article>",
+                    html_escape(workspace.code),
+                    html_escape(workspace.slug),
+                    html_escape(workspace.title),
+                    html_escape(workspace.summary),
+                    workspace.records.len(),
+                    workspace.topics.len(),
+                    workspace.guides.len(),
+                    html_escape(workspace.slug),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        format!(
+            r#"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research Workspaces — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">&larr; FactorDB Index</a>
+      <h1>Research Workspaces</h1>
+      <p class="muted">Curated dossiers for studying a factoring problem across the records, methods, and history connected in the FactorDB graph.</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="../map">Knowledge Map</a>
+      <a class="pill" href="../guides">Research Guides</a>
+      <a class="pill" href="../missions">Missions</a>
+    </nav>
+  </header>
+  <section class="workspace-directory" aria-label="Available research workspaces">
+    {rows}
+  </section>
+  <p class="muted workspace-footnote">Each dossier links back to the canonical FactorDB records and learning pages. Related nodes are ranked from existing graph connections.</p>
+</main>
+</body>
+</html>"#
+        )
+    }
+
+    pub fn render_workspace_html(&self, slug: &str) -> Result<String, MathError> {
+        let workspace = WORKSPACES
+            .iter()
+            .find(|workspace| workspace.slug.eq_ignore_ascii_case(slug.trim()))
+            .ok_or(MathError(
+                StatusCode::NOT_FOUND,
+                "Unknown research workspace",
+            ))?;
+        let primary_topic = TOPIC_DEFS
+            .iter()
+            .find(|topic| Some(topic.slug) == workspace.topics.first().copied())
+            .ok_or(MathError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Research workspace has no valid primary topic",
+            ))?;
+
+        let mut record_rows = String::new();
+        for label in workspace.records {
+            let (record_label, n, detail) = workspace_record_by_label(label).ok_or(MathError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Research workspace references an unknown FactorDB record",
+            ))?;
+            let record = self.lookup(n)?;
+            let status = status_label(record.record.status);
+            record_rows.push_str(&format!(
+                "<li class=\"workspace-record\"><div><a class=\"workspace-record-name\" href=\"/factordb/{}\">{}</a><p>{}</p></div><span class=\"badge badge-{}\">{}</span></li>",
+                html_escape(n),
+                html_escape(record_label),
+                html_escape(detail),
+                status,
+                status
+            ));
+        }
+
+        let topic_rows = workspace
+            .topics
+            .iter()
+            .map(|slug| {
+                let topic =
+                    TOPIC_DEFS
+                        .iter()
+                        .find(|topic| topic.slug == *slug)
+                        .ok_or(MathError(
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            "Research workspace references an unknown topic",
+                        ))?;
+                Ok(format!(
+                    "<li><a href=\"../topics/{}\">{}</a><p>{}</p></li>",
+                    html_escape(topic.slug),
+                    html_escape(&topic_pill_label(topic.slug, topic.title)),
+                    html_escape(topic.summary)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+
+        let guide_rows = workspace
+            .guides
+            .iter()
+            .map(|slug| {
+                let guide = RESEARCH_GUIDES
+                    .iter()
+                    .find(|guide| guide.slug == *slug)
+                    .ok_or(MathError(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Research workspace references an unknown guide",
+                    ))?;
+                Ok(format!(
+                    "<li><a href=\"../guides/{}\">{}</a><p>{}</p></li>",
+                    html_escape(guide.slug),
+                    html_escape(guide.title),
+                    html_escape(guide.subtitle)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+
+        let collection_rows = workspace
+            .collections
+            .iter()
+            .map(|slug| {
+                let collection = COLLECTIONS
+                    .iter()
+                    .find(|collection| collection.slug == *slug)
+                    .ok_or(MathError(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Research workspace references an unknown collection",
+                    ))?;
+                Ok(format!(
+                    "<li><a href=\"../collections/{}\">{}</a><p>{}</p></li>",
+                    html_escape(collection.slug),
+                    html_escape(collection.title),
+                    html_escape(collection.description)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+
+        let comparison_rows = workspace
+            .comparisons
+            .iter()
+            .map(|comparison| {
+                format!(
+                    "<li><a href=\"../compare#{}\">{}</a><p>{}</p></li>",
+                    html_escape(comparison.anchor),
+                    html_escape(comparison.title),
+                    html_escape(comparison.summary)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let mut milestone_rows = String::new();
+        for milestone in workspace.milestones {
+            let (record_label, n, _) =
+                workspace_record_by_label(milestone.record).ok_or(MathError(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Research workspace milestone references an unknown record",
+                ))?;
+            milestone_rows.push_str(&format!(
+                "<li><a href=\"../timeline#milestone-{}\">{} &mdash; {}</a><a class=\"pill\" href=\"../{}\">{}</a></li>",
+                html_escape(milestone.year),
+                html_escape(milestone.year),
+                html_escape(milestone.title),
+                html_escape(n),
+                html_escape(record_label)
+            ));
+        }
+
+        let mission_rows = workspace
+            .missions
+            .iter()
+            .map(|mission_id| {
+                let mission = MISSIONS
+                    .iter()
+                    .find(|mission| mission.id == *mission_id)
+                    .ok_or(MathError(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Research workspace references an unknown mission",
+                    ))?;
+                Ok(format!(
+                    "<li><a href=\"../missions#{}\">{}</a><p>{}</p><p class=\"workspace-challenge\"><strong>Investigation:</strong> {}</p></li>",
+                    html_escape(mission.id),
+                    html_escape(mission.title),
+                    html_escape(mission.context),
+                    html_escape(mission.challenge)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+
+        let recommendations = self.workspace_recommendations(workspace)?;
+        let recommendation_rows = recommendations
+            .iter()
+            .map(|recommendation| {
+                format!(
+                    "<li><a href=\"{}\">{}</a><span class=\"workspace-score\">{} pts</span><p>{}</p></li>",
+                    html_escape(&recommendation.href),
+                    html_escape(&recommendation.label),
+                    recommendation.score,
+                    html_escape(&recommendation.reason)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let collection_section = (!collection_rows.is_empty()).then(|| {
+            format!(
+                "<section class=\"workspace-section\" id=\"collections\"><h2>Collections</h2><ul class=\"workspace-links\">{collection_rows}</ul></section>"
+            )
+        }).unwrap_or_default();
+
+        let guide_section = (!guide_rows.is_empty()).then(|| {
+            format!(
+                "<section class=\"workspace-section\" id=\"guides\"><h2>Guides</h2><ul class=\"workspace-links\">{guide_rows}</ul></section>"
+            )
+        }).unwrap_or_default();
+
+        let comparison_section = (!comparison_rows.is_empty()).then(|| {
+            format!(
+                "<section class=\"workspace-section\" id=\"comparisons\"><h2>Comparisons</h2><ul class=\"workspace-links\">{comparison_rows}</ul></section>"
+            )
+        }).unwrap_or_default();
+
+        let mission_section = (!mission_rows.is_empty()).then(|| {
+            format!(
+                "<section class=\"workspace-section\" id=\"missions\"><h2>Missions</h2><ul class=\"workspace-links\">{mission_rows}</ul></section>"
+            )
+        }).unwrap_or_default();
+
+        Ok(format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title} Workspace — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../workspaces">&larr; All Research Workspaces</a>
+      <h1>{title} Workspace</h1>
+      <p class="muted">{summary}</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="../map">Knowledge Map</a>
+      <a class="pill" href="../compare">Comparisons</a>
+      <a class="pill" href="../timeline">Timeline</a>
+    </nav>
+  </header>
+  <nav class="workspace-nav" aria-label="Workspace sections">
+    <a href="#overview">Overview</a>
+    <a href="#records">Key records</a>
+    {collection_nav}
+    <a href="#topics">Topics</a>
+    {guide_nav}
+    {comparison_nav}
+    <a href="#milestones">Timeline</a>
+    {mission_nav}
+    <a href="#related">Related nodes</a>
+  </nav>
+  <section class="workspace-section" id="overview">
+    <h2>Why this area matters</h2>
+    <p>{overview}</p>
+    <p class="muted">Start with <a href="../topics/{primary_topic_slug}">{primary_topic_title}</a>, then follow the dossier links to the records and methods that shape this area.</p>
+  </section>
+  <section class="workspace-section" id="records">
+    <h2>Key records</h2>
+    <ol class="workspace-records">{record_rows}</ol>
+  </section>
+  {collection_section}
+  <section class="workspace-section" id="topics">
+    <h2>Topics</h2>
+    <ul class="workspace-links">{topic_rows}</ul>
+  </section>
+  {guide_section}
+  {comparison_section}
+  <section class="workspace-section" id="milestones">
+    <h2>Timeline milestones</h2>
+    <ol class="workspace-milestones">{milestone_rows}</ol>
+  </section>
+  {mission_section}
+  <section class="workspace-section" id="related">
+    <h2>Related nodes</h2>
+    <p class="muted">Ranked from the existing record, topic, and mission graph connections.</p>
+    <ol class="workspace-recommendations">{recommendation_rows}</ol>
+  </section>
+</main>
+</body>
+</html>"##,
+            title = html_escape(workspace.title),
+            summary = html_escape(workspace.summary),
+            overview = html_escape(primary_topic.overview),
+            primary_topic_slug = html_escape(primary_topic.slug),
+            primary_topic_title =
+                html_escape(&topic_pill_label(primary_topic.slug, primary_topic.title)),
+            record_rows = record_rows,
+            collection_nav = if collection_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#collections\">Collections</a>".to_string()
+            },
+            guide_nav = if guide_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#guides\">Guides</a>".to_string()
+            },
+            comparison_nav = if comparison_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#comparisons\">Comparisons</a>".to_string()
+            },
+            mission_nav = if mission_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#missions\">Missions</a>".to_string()
+            },
+            collection_section = collection_section,
+            topic_rows = topic_rows,
+            guide_section = guide_section,
+            comparison_section = comparison_section,
+            milestone_rows = milestone_rows,
+            mission_section = mission_section,
+            recommendation_rows = recommendation_rows
+        ))
+    }
+
+    fn workspace_recommendations(
+        &self,
+        workspace: &ResearchWorkspaceDef,
+    ) -> Result<Vec<GraphRec>, MathError> {
+        let mut recommendations = Vec::new();
+        for label in workspace.records {
+            let (_, n, _) = workspace_record_by_label(label).ok_or(MathError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Research workspace references an unknown FactorDB record",
+            ))?;
+            let record = self.lookup(n)?;
+            for recommendation in recommend_for_record(&record) {
+                push_workspace_rec(&mut recommendations, recommendation);
+            }
+        }
+        for slug in workspace.topics {
+            if let Some(topic) = TOPIC_DEFS.iter().find(|topic| topic.slug == *slug) {
+                for recommendation in recommend_for_topic(topic) {
+                    push_workspace_rec(&mut recommendations, recommendation);
+                }
+            }
+        }
+        for mission_id in workspace.missions {
+            if let Some((idx, mission)) = MISSIONS
+                .iter()
+                .enumerate()
+                .find(|(_, mission)| mission.id == *mission_id)
+            {
+                for recommendation in recommend_for_mission(mission, idx) {
+                    push_workspace_rec(&mut recommendations, recommendation);
+                }
+            }
+        }
+
+        recommendations
+            .retain(|recommendation| !workspace_contains_href(workspace, &recommendation.href));
+        recommendations.sort_by(|a, b| {
+            std::cmp::Reverse(a.score)
+                .cmp(&std::cmp::Reverse(b.score))
+                .then_with(|| a.label.cmp(&b.label))
+        });
+        recommendations.truncate(6);
+        Ok(recommendations)
+    }
+
     pub fn render_map_html(&self) -> String {
         let stats = self.stats();
         let col_pills: String = COLLECTIONS
@@ -4154,6 +4561,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="missions">Missions</a>
+      <a class="pill" href="workspaces">Workspaces</a>
       <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="timeline">Timeline</a>
@@ -4180,6 +4588,7 @@ impl FactorDbStore {
       <a class="pill" href="learn/advanced">Advanced Factoring Track + Case Studies</a>
       <a class="pill" href="missions">Research Missions &amp; M127 Investigation</a>
       <a class="pill" href="paths">Exploration Paths (4 Routes)</a>
+      <a class="pill" href="workspaces">Research Workspaces</a>
     </div>
   </section>
   <section class="panel">
@@ -5307,6 +5716,43 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
 .wizard-form .label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
 .wizard-form select { padding: 0.55rem 0.7rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font-size: 0.92rem; }
 .wizard-form button { padding: 0.55rem 1.05rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+.workspace-directory { border-top: 1px solid var(--border); }
+.workspace-row { display: grid; grid-template-columns: minmax(150px, 0.8fr) minmax(0, 2fr) auto; align-items: center; gap: 0.25rem 1.25rem; padding: 1.2rem 0; border-bottom: 1px solid var(--border); }
+.workspace-row-title h2 { margin: 0.2rem 0 0; }
+.workspace-row-title a, .workspace-record-name { color: var(--text); }
+.workspace-code { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; letter-spacing: 0.06em; }
+.workspace-row p { margin: 0; }
+.workspace-meta, .workspace-focus, .workspace-footnote { font-size: 0.84rem; }
+.workspace-meta { margin-top: 0.4rem !important; }
+.workspace-focus { grid-column: 2 / 4; color: var(--muted); }
+.workspace-open { white-space: nowrap; font-weight: 600; }
+.workspace-header-links, .workspace-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.workspace-nav { position: sticky; top: 0; z-index: 1; padding: 0.55rem 0; margin-bottom: 0.6rem; border-bottom: 1px solid var(--border); background: var(--bg); }
+.workspace-nav a { padding: 0.25rem 0.35rem; font-size: 0.86rem; }
+.workspace-section { padding: 1.1rem 0 1.25rem; border-top: 1px solid var(--border); scroll-margin-top: 3.5rem; }
+.workspace-section h2 { margin-bottom: 0.5rem; }
+.workspace-links, .workspace-recommendations { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.workspace-links li, .workspace-recommendations li { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+.workspace-links li:last-child, .workspace-recommendations li:last-child { border-bottom: 0; }
+.workspace-links p, .workspace-recommendations p, .workspace-record p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.9rem; }
+.workspace-records { display: grid; margin: 0; padding: 0; list-style: none; }
+.workspace-record { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 0.72rem 0; border-bottom: 1px solid var(--border); }
+.workspace-record:last-child { border-bottom: 0; }
+.workspace-record-name { font-weight: 650; }
+.workspace-milestones { display: grid; gap: 0; margin: 0; padding-left: 1.35rem; }
+.workspace-milestones li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
+.workspace-milestones li:last-child { border-bottom: 0; }
+.workspace-challenge { padding-top: 0.25rem; }
+.workspace-score { float: right; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+.workspace-nav a:focus-visible, .workspace-row a:focus-visible, .workspace-section a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+@media (max-width: 640px) {
+  .workspace-row { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0.5rem 0.75rem; }
+  .workspace-row-title { grid-column: 1 / -1; }
+  .workspace-focus { grid-column: 1 / -1; }
+  .workspace-open { grid-column: 2; grid-row: 2; }
+  .workspace-milestones li { align-items: flex-start; flex-direction: column; }
+  .workspace-header-links { max-width: 100%; }
+}
 "#;
 
 fn render_timeline_rows(rec: &NumberRecord) -> String {
@@ -6595,6 +7041,230 @@ const COLLECTIONS: &[CollectionDef] = &[
     },
 ];
 
+struct ResearchWorkspaceDef {
+    slug: &'static str,
+    code: &'static str,
+    title: &'static str,
+    summary: &'static str,
+    records: &'static [&'static str],
+    topics: &'static [&'static str],
+    guides: &'static [&'static str],
+    collections: &'static [&'static str],
+    comparisons: &'static [WorkspaceComparisonDef],
+    milestones: &'static [WorkspaceMilestoneDef],
+    missions: &'static [&'static str],
+}
+
+struct WorkspaceComparisonDef {
+    anchor: &'static str,
+    title: &'static str,
+    summary: &'static str,
+}
+
+struct WorkspaceMilestoneDef {
+    year: &'static str,
+    title: &'static str,
+    record: &'static str,
+}
+
+const WORKSPACES: &[ResearchWorkspaceDef] = &[
+    ResearchWorkspaceDef {
+        slug: "gnfs",
+        code: "GNFS",
+        title: "General Number Field Sieve",
+        summary: "Follow the algorithm that crossed the RSA-130 threshold and carried the RSA challenge through 512 bits.",
+        records: &["RSA-130", "RSA-140", "RSA-150", "RSA-155"],
+        topics: &["gnfs", "qs"],
+        guides: &["gnfs"],
+        collections: &["rsa"],
+        comparisons: &[WorkspaceComparisonDef {
+            anchor: "comparison-qs-vs-gnfs",
+            title: "Quadratic Sieve vs General Number Field Sieve",
+            summary: "Compare the crossover in scale, complexity, and engineering.",
+        }],
+        milestones: &[
+            WorkspaceMilestoneDef {
+                year: "1996",
+                title: "RSA-130 marks the GNFS crossover",
+                record: "RSA-130",
+            },
+            WorkspaceMilestoneDef {
+                year: "1999",
+                title: "RSA-140 and the 512-bit RSA-155",
+                record: "RSA-155",
+            },
+            WorkspaceMilestoneDef {
+                year: "2004",
+                title: "RSA-150 is factored via GNFS",
+                record: "RSA-150",
+            },
+        ],
+        missions: &["mission-1"],
+    },
+    ResearchWorkspaceDef {
+        slug: "ecm",
+        code: "ECM",
+        title: "Elliptic Curve Method",
+        summary: "Study how varying elliptic-curve group orders make ECM effective at finding medium-sized factors.",
+        records: &["CF-32d", "Lab-13d", "M67"],
+        topics: &["ecm", "pollard-p1"],
+        guides: &["ecm"],
+        collections: &[],
+        comparisons: &[WorkspaceComparisonDef {
+            anchor: "comparison-pm1-vs-ecm",
+            title: "Pollard p - 1 vs Lenstra ECM",
+            summary: "See how random curve group orders escape the fixed p - 1 group.",
+        }],
+        milestones: &[
+            WorkspaceMilestoneDef {
+                year: "1974",
+                title: "Pollard introduces the p - 1 method",
+                record: "M29",
+            },
+            WorkspaceMilestoneDef {
+                year: "1985",
+                title: "Lenstra introduces ECM",
+                record: "CF-32d",
+            },
+        ],
+        missions: &["mission-2"],
+    },
+    ResearchWorkspaceDef {
+        slug: "rsa",
+        code: "RSA",
+        title: "RSA Factoring Challenge",
+        summary: "Trace the benchmark sequence from MPQS through GNFS using its records, methods, and milestone missions.",
+        records: &["RSA-100", "RSA-129", "RSA-130", "RSA-140", "RSA-150", "RSA-155"],
+        topics: &["rsa", "gnfs", "qs"],
+        guides: &["rsa", "gnfs"],
+        collections: &["rsa"],
+        comparisons: &[WorkspaceComparisonDef {
+            anchor: "comparison-qs-vs-gnfs",
+            title: "Quadratic Sieve vs General Number Field Sieve",
+            summary: "Understand where the RSA challenge shifted from MPQS to GNFS.",
+        }],
+        milestones: &[
+            WorkspaceMilestoneDef {
+                year: "1991",
+                title: "RSA-100 opens the RSA challenge",
+                record: "RSA-100",
+            },
+            WorkspaceMilestoneDef {
+                year: "1994",
+                title: "RSA-129 and distributed MPQS",
+                record: "RSA-129",
+            },
+            WorkspaceMilestoneDef {
+                year: "1996",
+                title: "RSA-130 marks the GNFS crossover",
+                record: "RSA-130",
+            },
+            WorkspaceMilestoneDef {
+                year: "1999",
+                title: "RSA-140 and the 512-bit RSA-155",
+                record: "RSA-155",
+            },
+            WorkspaceMilestoneDef {
+                year: "2004",
+                title: "RSA-150 is factored via GNFS",
+                record: "RSA-150",
+            },
+        ],
+        missions: &["mission-1"],
+    },
+];
+
+fn workspace_record_by_label(label: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    for collection in COLLECTIONS {
+        if let Some((record_label, n, detail)) = collection
+            .entries
+            .iter()
+            .find(|(record_label, _, _)| *record_label == label)
+        {
+            return Some((record_label, n, detail));
+        }
+    }
+    for guide in RESEARCH_GUIDES {
+        if let Some((record_label, n, detail)) = guide
+            .records
+            .iter()
+            .find(|(record_label, _, _)| *record_label == label)
+        {
+            return Some((record_label, n, detail));
+        }
+    }
+    for topic in TOPIC_DEFS {
+        if let Some((record_label, n)) = topic
+            .records
+            .iter()
+            .find(|(record_label, _)| *record_label == label)
+        {
+            return Some((record_label, n, topic.summary));
+        }
+    }
+    for mission in MISSIONS {
+        if let Some((record_label, n)) = mission
+            .records
+            .iter()
+            .find(|(record_label, _)| *record_label == label)
+        {
+            return Some((record_label, n, mission.context));
+        }
+    }
+    None
+}
+
+fn canonical_workspace_href(href: &str) -> String {
+    let path = href.trim();
+    if let Some(path) = path.strip_prefix("/factordb/") {
+        format!("../{path}")
+    } else if path == "/factordb" {
+        "../factordb".to_string()
+    } else if path.starts_with('#') {
+        format!("../missions{path}")
+    } else if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("../{}", path.strip_prefix("../").unwrap_or(path))
+    }
+}
+
+fn push_workspace_rec(out: &mut Vec<GraphRec>, mut rec: GraphRec) {
+    rec.href = canonical_workspace_href(&rec.href);
+    if let Some(existing) = out.iter_mut().find(|existing| existing.href == rec.href) {
+        existing.score = existing.score.saturating_add(rec.score);
+        if !existing.reason.contains(&rec.reason) {
+            existing.reason.push_str(" · ");
+            existing.reason.push_str(&rec.reason);
+        }
+    } else {
+        out.push(rec);
+    }
+}
+
+fn workspace_contains_href(workspace: &ResearchWorkspaceDef, href: &str) -> bool {
+    workspace.records.iter().any(|label| {
+        workspace_record_by_label(label).is_some_and(|(_, n, _)| href == format!("../{n}"))
+    }) || workspace
+        .topics
+        .iter()
+        .any(|slug| href == format!("../topics/{slug}"))
+        || workspace
+            .guides
+            .iter()
+            .any(|slug| href == format!("../guides/{slug}"))
+        || workspace
+            .collections
+            .iter()
+            .any(|slug| href == format!("../collections/{slug}"))
+        || workspace
+            .missions
+            .iter()
+            .any(|id| href == format!("../missions#{id}"))
+        || (!workspace.comparisons.is_empty() && href.starts_with("../compare"))
+        || (!workspace.milestones.is_empty() && href.starts_with("../timeline"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6872,10 +7542,39 @@ mod tests {
         assert!(timeline_html.contains("Historical Breakthroughs Timeline"));
         assert!(timeline_html.contains("Euler Factors F5"));
         assert!(timeline_html.contains("RSA-155"));
+        assert!(timeline_html.contains("id=\"milestone-1996\""));
         let compare_html = store.render_compare_html();
         assert!(compare_html.contains("Side-by-Side Algorithm Comparisons"));
         assert!(compare_html.contains("Pollard Rho vs Pollard p - 1"));
         assert!(compare_html.contains("Quadratic Sieve vs General Number Field Sieve (GNFS)"));
+        assert!(compare_html.contains("id=\"comparison-qs-vs-gnfs\""));
+        assert!(compare_html.contains("id=\"comparison-pm1-vs-ecm\""));
+        let workspaces_index = store.render_workspaces_index_html();
+        assert!(workspaces_index.contains("Research Workspaces"));
+        assert!(workspaces_index.contains("workspaces/gnfs"));
+        assert!(workspaces_index.contains("workspaces/ecm"));
+        assert!(workspaces_index.contains("workspaces/rsa"));
+        assert!(store.render_index_html().contains("factordb/workspaces"));
+        let gnfs_workspace = store.render_workspace_html("gnfs").unwrap();
+        assert!(gnfs_workspace.contains("RSA-130"));
+        assert!(gnfs_workspace.contains("RSA-155"));
+        assert!(gnfs_workspace.contains("/topics/gnfs"));
+        assert!(gnfs_workspace.contains("../compare#comparison-qs-vs-gnfs"));
+        assert!(gnfs_workspace.contains("../timeline#milestone-1996"));
+        assert!(gnfs_workspace.contains("../missions#mission-1"));
+        assert!(gnfs_workspace.contains("Related nodes"));
+        let ecm_workspace = store.render_workspace_html("ecm").unwrap();
+        assert!(ecm_workspace.contains("CF-32d"));
+        assert!(ecm_workspace.contains("Research Guide: Lenstra ECM"));
+        assert!(ecm_workspace.contains("../compare#comparison-pm1-vs-ecm"));
+        assert!(ecm_workspace.contains("../missions#mission-2"));
+        assert!(ecm_workspace.contains("../missions#mission-3"));
+        let rsa_workspace = store.render_workspace_html("rsa").unwrap();
+        assert!(rsa_workspace.contains("RSA Factoring Challenge Workspace"));
+        assert!(rsa_workspace.contains("RSA Challenge &amp; Educational Semiprimes"));
+        assert!(rsa_workspace.contains("RSA-129"));
+        assert!(rsa_workspace.contains("../timeline#milestone-1994"));
+        assert!(store.render_workspace_html("unknown").is_err());
         let wizard_html = store.render_explore_wizard_html("huge", "unknown", "yes", "normal");
         assert!(wizard_html.contains("Algorithm Selection Wizard"));
         assert!(wizard_html.contains("General Number Field Sieve (GNFS)"));
@@ -6909,6 +7608,7 @@ mod tests {
         assert!(map_html.contains("6. Topic &rarr; Method &rarr; Record Relationships"));
         assert!(map_html.contains("7. Recommended Next Nodes"));
         assert!(map_html.contains("8. Top Connected Nodes"));
+        assert!(map_html.contains("href=\"workspaces\">Research Workspaces</a>"));
         let rec_crypto = store.render_explore_recommend_html("cryptography", "intermediate", false);
         assert!(rec_crypto.contains("Interactive Recommendation Engine"));
         assert!(rec_crypto.contains("Cryptography (Intermediate)"));
