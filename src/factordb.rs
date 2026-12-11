@@ -4240,29 +4240,37 @@ impl FactorDbStore {
             .collect::<Vec<_>>()
             .join("");
 
-        let collection_section = (!collection_rows.is_empty()).then(|| {
+        let collection_section = if !collection_rows.is_empty() {
             format!(
                 "<section class=\"workspace-section\" id=\"collections\"><h2>Collections</h2><ul class=\"workspace-links\">{collection_rows}</ul></section>"
             )
-        }).unwrap_or_default();
+        } else {
+            String::new()
+        };
 
-        let guide_section = (!guide_rows.is_empty()).then(|| {
+        let guide_section = if !guide_rows.is_empty() {
             format!(
                 "<section class=\"workspace-section\" id=\"guides\"><h2>Guides</h2><ul class=\"workspace-links\">{guide_rows}</ul></section>"
             )
-        }).unwrap_or_default();
+        } else {
+            String::new()
+        };
 
-        let comparison_section = (!comparison_rows.is_empty()).then(|| {
+        let comparison_section = if !comparison_rows.is_empty() {
             format!(
                 "<section class=\"workspace-section\" id=\"comparisons\"><h2>Comparisons</h2><ul class=\"workspace-links\">{comparison_rows}</ul></section>"
             )
-        }).unwrap_or_default();
+        } else {
+            String::new()
+        };
 
-        let mission_section = (!mission_rows.is_empty()).then(|| {
+        let mission_section = if !mission_rows.is_empty() {
             format!(
                 "<section class=\"workspace-section\" id=\"missions\"><h2>Missions</h2><ul class=\"workspace-links\">{mission_rows}</ul></section>"
             )
-        }).unwrap_or_default();
+        } else {
+            String::new()
+        };
 
         Ok(format!(
             r##"<!doctype html>
