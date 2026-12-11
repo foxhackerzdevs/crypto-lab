@@ -3894,33 +3894,38 @@ impl FactorDbStore {
 
     fn compute_top_connected_nodes(&self) -> TopConnectedNodes {
         let mut rec_deg: HashMap<&'static str, (&'static str, usize)> = HashMap::new();
-        let mut bump_rec = |lbl: &'static str, n: &'static str| {
+        let mut bump_rec = |lbl: &'static str, n: &'static str, weight: usize| {
             let entry = rec_deg.entry(n).or_insert((lbl, 0));
-            entry.1 += 1;
+            entry.1 += weight;
         };
         for col in COLLECTIONS {
             for (lbl, n, _) in col.entries {
-                bump_rec(lbl, n);
+                bump_rec(lbl, n, WEIGHT_SHARED_COLLECTION);
             }
         }
         for t in TOPIC_DEFS {
             for (lbl, n) in t.records {
-                bump_rec(lbl, n);
+                bump_rec(lbl, n, WEIGHT_SHARED_TOPIC);
             }
         }
         for g in RESEARCH_GUIDES {
             for (lbl, n, _) in g.records {
-                bump_rec(lbl, n);
+                bump_rec(lbl, n, WEIGHT_SHARED_GUIDE);
             }
         }
         for m in MISSIONS {
             for (lbl, n) in m.records {
-                bump_rec(lbl, n);
+                bump_rec(lbl, n, WEIGHT_SHARED_MISSION);
             }
         }
         for (n, _, _) in RECORD_ESSAYS {
             if let Some(entry) = rec_deg.get_mut(n) {
-                entry.1 += 1;
+                entry.1 += WEIGHT_TIMELINE_PROXIMITY;
+            }
+        }
+        for (n, (lbl, weight)) in rec_deg.iter_mut() {
+            if !record_paths(n, lbl).is_empty() {
+                *weight += WEIGHT_SAME_PATH;
             }
         }
         let mut top_records: Vec<(String, String, usize)> = rec_deg
@@ -3946,11 +3951,17 @@ impl FactorDbStore {
                     .iter()
                     .filter(|m| m.topics.iter().any(|(_, href)| href.ends_with(&suffix)))
                     .count();
-                let deg = t.collections.len()
-                    + t.methods.len()
-                    + t.records.len()
-                    + guide_refs
-                    + mission_refs;
+                let path_bonus = if topic_paths(t.slug).is_empty() {
+                    0
+                } else {
+                    WEIGHT_SAME_PATH
+                };
+                let deg = t.collections.len() * WEIGHT_SHARED_COLLECTION
+                    + t.methods.len() * WEIGHT_SHARED_METHOD
+                    + t.records.len() * 2
+                    + guide_refs * WEIGHT_SHARED_GUIDE
+                    + mission_refs * WEIGHT_SHARED_MISSION
+                    + path_bonus;
                 (t.title.to_string(), t.slug.to_string(), deg)
             })
             .collect();
@@ -3964,7 +3975,7 @@ impl FactorDbStore {
         let mut method_counts: HashMap<String, usize> = HashMap::new();
         for t in TOPIC_DEFS {
             for m in t.methods {
-                *method_counts.entry((*m).to_string()).or_insert(0) += 1;
+                *method_counts.entry((*m).to_string()).or_insert(0) += WEIGHT_SHARED_METHOD;
             }
         }
         if let Ok(guard) = self.records.read() {
@@ -4094,7 +4105,7 @@ impl FactorDbStore {
             .iter()
             .map(|(lbl, n_str, deg)| {
                 format!(
-                    "<tr><td><a href=\"{}\">{}</a></td><td>{deg} graph links</td></tr>",
+                    "<tr><td><a href=\"{}\">{}</a></td><td>{deg} pts</td></tr>",
                     html_escape(n_str),
                     html_escape(lbl)
                 )
@@ -4105,7 +4116,7 @@ impl FactorDbStore {
             .iter()
             .map(|(title, slug, deg)| {
                 format!(
-                    "<tr><td><a href=\"topics/{}\">{}</a></td><td>{deg} graph links</td></tr>",
+                    "<tr><td><a href=\"topics/{}\">{}</a></td><td>{deg} pts</td></tr>",
                     html_escape(slug),
                     html_escape(title)
                 )
@@ -4117,7 +4128,7 @@ impl FactorDbStore {
             .map(|(method, deg)| {
                 let m_esc = html_escape(method);
                 format!(
-                    "<tr><td><a href=\"method/{m_esc}\"><code>{m_esc}</code></a></td><td>{deg} references</td></tr>"
+                    "<tr><td><a href=\"method/{m_esc}\"><code>{m_esc}</code></a></td><td>{deg} pts</td></tr>"
                 )
             })
             .collect::<Vec<_>>()
@@ -4323,16 +4334,17 @@ impl FactorDbStore {
             .into_iter()
             .map(|rec| {
                 format!(
-                    "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                    "<div class=\"card\" style=\"padding:0.6rem 0.8rem;\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><div class=\"muted\" style=\"font-size:0.8rem;margin-top:0.2rem;\"><strong>Why?</strong> {}</div></div>",
                     html_escape(&rec.href),
-                    html_escape(&rec.reason),
-                    html_escape(&rec.label)
+                    html_escape(&rec.label),
+                    rec.score,
+                    html_escape(&rec.reason)
                 )
             })
             .collect::<Vec<_>>()
             .join("");
         let continue_exploring_panel = format!(
-            "<section class=\"panel\"><h2>Continue Exploring</h2><p class=\"muted\" style=\"margin-top:0;\">Generated from shared guides, missions, collections, and methods:</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{continue_pills}</div></section>"
+            "<section class=\"panel\"><h2>Continue Exploring</h2><p class=\"muted\" style=\"margin-top:0;\">Weighted recommendations from shared topics, collections, guides, missions, and paths:</p><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.6rem;\">{continue_pills}</div></section>"
         );
         let title = html_escape(topic.title);
         let summary = html_escape(topic.summary);
@@ -4938,20 +4950,21 @@ impl FactorDbStore {
         };
 
         let next_nodes = recommend_for_record(&res);
-        let next_pills: String = next_nodes
+        let next_cards: String = next_nodes
             .iter()
             .map(|rec| {
                 format!(
-                    "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                    "<div class=\"card\" style=\"padding:0.6rem 0.8rem;\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><div class=\"muted\" style=\"font-size:0.8rem;margin-top:0.2rem;\"><strong>Why?</strong> {}</div></div>",
                     html_escape(&rec.href),
-                    html_escape(&rec.reason),
-                    html_escape(&rec.label)
+                    html_escape(&rec.label),
+                    rec.score,
+                    html_escape(&rec.reason)
                 )
             })
             .collect::<Vec<_>>()
-            .join(" ");
+            .join("");
         let recommended_next_panel = format!(
-            "<section class=\"panel\"><h2>Recommended Next</h2><p class=\"muted\" style=\"margin-top:0;\">Dynamically scored from shared collections, topics, methods, guides, and missions:</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></section>"
+            "<section class=\"panel\"><h2>Recommended Next</h2><p class=\"muted\" style=\"margin-top:0;\">Weighted recommendations scored from shared topics, collections, methods, missions, guides, timeline, and centrality:</p><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.6rem;\">{next_cards}</div></section>"
         );
 
         Ok(format!(
@@ -5521,6 +5534,45 @@ struct TopConnectedNodes {
     methods: Vec<(String, usize)>,
 }
 
+const WEIGHT_SHARED_TOPIC: usize = 5;
+const WEIGHT_SHARED_COLLECTION: usize = 4;
+const WEIGHT_SHARED_METHOD: usize = 4;
+const WEIGHT_SHARED_MISSION: usize = 3;
+const WEIGHT_SHARED_GUIDE: usize = 3;
+const WEIGHT_TIMELINE_PROXIMITY: usize = 2;
+const WEIGHT_SAME_PATH: usize = 2;
+const WEIGHT_CENTRALITY: usize = 1;
+
+fn topic_paths(slug: &str) -> &'static [&'static str] {
+    match slug {
+        "rsa" | "qs" => &["path-crypto", "path-factor"],
+        "gnfs" => &["path-crypto", "path-factor"],
+        "pollard" | "pollard-p1" | "ecm" | "dixon" | "squfof" => &["path-factor"],
+        "mersenne" => &["path-primes"],
+        "fermat" | "cunningham" => &["path-fermat"],
+        _ => &[],
+    }
+}
+
+fn record_paths(n: &str, label: &str) -> Vec<&'static str> {
+    let mut paths = Vec::new();
+    if label.starts_with("RSA-") || n == "8051" || n == "1000036000099" {
+        paths.push("path-crypto");
+    }
+    if label == "CF-32d" || label.starts_with("RSA-") {
+        paths.push("path-factor");
+    }
+    if label.starts_with('M') && label[1..].chars().all(|c| c.is_ascii_digit()) {
+        paths.push("path-primes");
+    }
+    if (label.starts_with('F') && label[1..].chars().all(|c| c.is_ascii_digit()))
+        || label == "10^12 + 1"
+    {
+        paths.push("path-fermat");
+    }
+    paths
+}
+
 struct GraphRec {
     score: usize,
     label: String,
@@ -5598,26 +5650,64 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
 
     let mut recs: Vec<GraphRec> = Vec::new();
     let mut matched_topics: Vec<&'static str> = Vec::new();
+    let mut rec_label = "";
+    for col in COLLECTIONS {
+        if let Some((lbl, _, _)) = col.entries.iter().find(|(_, en, _)| *en == n) {
+            rec_label = lbl;
+            break;
+        }
+    }
+    let rec_path_set = record_paths(n, rec_label);
+    let in_timeline = RECORD_ESSAYS.iter().any(|(sn, _, _)| *sn == n)
+        || MISSIONS
+            .iter()
+            .any(|m| m.records.iter().any(|(_, mn)| *mn == n));
 
     for t in TOPIC_DEFS {
         let mut score = 0usize;
         let mut reasons: Vec<&str> = Vec::new();
         if t.records.iter().any(|(_, rn)| *rn == n) {
-            score += 5;
-            reasons.push("featured record");
+            score += WEIGHT_SHARED_TOPIC;
+            reasons.push("Shared Topic (+5)");
         }
         if t.collections
             .iter()
             .any(|tc| res.collections.iter().any(|rc| rc == tc))
         {
-            score += 2;
-            reasons.push("shared collection");
+            score += WEIGHT_SHARED_COLLECTION;
+            reasons.push("Shared Collection (+4)");
         }
         if t.methods.iter().any(|tm| rec_methods.contains(tm)) {
-            score += 2;
-            reasons.push("shared method");
+            score += WEIGHT_SHARED_METHOD;
+            reasons.push("Shared Method (+4)");
+        }
+        let suffix = format!("/{}", t.slug);
+        if MISSIONS
+            .iter()
+            .any(|m| m.topics.iter().any(|(_, href)| href.ends_with(&suffix)))
+        {
+            score += WEIGHT_SHARED_MISSION;
+            reasons.push("Referenced by Mission (+3)");
+        }
+        if RESEARCH_GUIDES
+            .iter()
+            .any(|g| g.concepts.iter().any(|(_, href)| href.ends_with(&suffix)))
+        {
+            score += WEIGHT_SHARED_GUIDE;
+            reasons.push("Referenced by Guide (+3)");
+        }
+        if topic_paths(t.slug)
+            .iter()
+            .any(|tp| rec_path_set.contains(tp))
+        {
+            score += WEIGHT_SAME_PATH;
+            reasons.push("Same Path (+2)");
         }
         if score > 0 {
+            if t.records.len() >= 3 {
+                score += WEIGHT_CENTRALITY;
+                reasons.push("Graph Centrality (+1)");
+            }
             matched_topics.push(t.slug);
             push_unique_rec(
                 &mut recs,
@@ -5625,7 +5715,7 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
                     score,
                     label: topic_pill_label(t.slug, t.title),
                     href: format!("topics/{}", t.slug),
-                    reason: reasons.join(" + "),
+                    reason: reasons.join(" • "),
                 },
             );
         }
@@ -5635,8 +5725,8 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
         let mut score = 0usize;
         let mut reasons: Vec<&str> = Vec::new();
         if g.records.iter().any(|(_, rn, _)| *rn == n) {
-            score += 4;
-            reasons.push("mentioned in guide");
+            score += WEIGHT_SHARED_GUIDE;
+            reasons.push("Mentioned in Guide (+3)");
         }
         if g.concepts.iter().any(|(_, href)| {
             res.collections
@@ -5646,8 +5736,12 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
                     .iter()
                     .any(|ts| href.ends_with(&format!("/{ts}")))
         }) {
-            score += 2;
-            reasons.push("related guide");
+            score += WEIGHT_SHARED_TOPIC;
+            reasons.push("Shared Topic/Collection (+5)");
+        }
+        if in_timeline {
+            score += WEIGHT_TIMELINE_PROXIMITY;
+            reasons.push("Timeline Proximity (+2)");
         }
         if score > 0 {
             push_unique_rec(
@@ -5656,7 +5750,7 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
                     score,
                     label: guide_pill_label(g.slug, g.title),
                     href: format!("guides/{}", g.slug),
-                    reason: reasons.join(" + "),
+                    reason: reasons.join(" • "),
                 },
             );
         }
@@ -5664,19 +5758,33 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
 
     for c in COLLECTIONS {
         let mut score = 0usize;
-        if c.entries.iter().any(|(_, en, _)| *en == n) {
-            score += 4;
-        } else if res.collections.iter().any(|rc| rc == c.slug) {
-            score += 3;
+        let mut reasons: Vec<&str> = Vec::new();
+        if c.entries.iter().any(|(_, en, _)| *en == n)
+            || res.collections.iter().any(|rc| rc == c.slug)
+        {
+            score += WEIGHT_SHARED_COLLECTION;
+            reasons.push("Shared Collection (+4)");
         }
         if score > 0 {
+            if in_timeline {
+                score += WEIGHT_TIMELINE_PROXIMITY;
+                reasons.push("Timeline Proximity (+2)");
+            }
+            if !rec_path_set.is_empty() {
+                score += WEIGHT_SAME_PATH;
+                reasons.push("Same Path (+2)");
+            }
+            if c.entries.len() >= 8 {
+                score += WEIGHT_CENTRALITY;
+                reasons.push("Graph Centrality (+1)");
+            }
             push_unique_rec(
                 &mut recs,
                 GraphRec {
                     score,
                     label: collection_pill_label(c.slug, c.title),
                     href: format!("collections/{}", c.slug),
-                    reason: "shared collection".to_string(),
+                    reason: reasons.join(" • "),
                 },
             );
         }
@@ -5686,8 +5794,9 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
         let mut score = 0usize;
         let mut reasons: Vec<&str> = Vec::new();
         if m.records.iter().any(|(_, mn)| *mn == n) {
-            score += 4;
-            reasons.push("shared mission");
+            score += WEIGHT_SHARED_MISSION + WEIGHT_CENTRALITY;
+            reasons.push("Shared Mission (+3)");
+            reasons.push("Anchor Record (+1)");
         }
         if m.topics.iter().any(|(_, href)| {
             matched_topics
@@ -5698,17 +5807,25 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
                     .iter()
                     .any(|c| href.ends_with(&format!("/{c}")))
         }) {
-            score += 2;
-            reasons.push("related mission");
+            score += WEIGHT_SHARED_TOPIC;
+            reasons.push("Shared Topic (+5)");
         }
         if score > 0 {
+            if in_timeline {
+                score += WEIGHT_TIMELINE_PROXIMITY;
+                reasons.push("Timeline Proximity (+2)");
+            }
+            if !rec_path_set.is_empty() {
+                score += WEIGHT_SAME_PATH;
+                reasons.push("Same Path (+2)");
+            }
             push_unique_rec(
                 &mut recs,
                 GraphRec {
                     score,
                     label: mission_short_label(m),
                     href: format!("missions#{}", m.id),
-                    reason: reasons.join(" + "),
+                    reason: reasons.join(" • "),
                 },
             );
         }
@@ -5718,10 +5835,10 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
         push_unique_rec(
             &mut recs,
             GraphRec {
-                score: 3,
+                score: WEIGHT_SHARED_METHOD + WEIGHT_SAME_PATH,
                 label: "Compare: QS vs GNFS".to_string(),
                 href: "compare".to_string(),
-                reason: "method comparison".to_string(),
+                reason: "Shared Method (+4) • Same Path (+2)".to_string(),
             },
         );
     } else if rec_methods.contains("ecm")
@@ -5733,26 +5850,22 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
         push_unique_rec(
             &mut recs,
             GraphRec {
-                score: 3,
+                score: WEIGHT_SHARED_METHOD + WEIGHT_SAME_PATH,
                 label: "Compare: p - 1 vs ECM".to_string(),
                 href: "compare".to_string(),
-                reason: "method comparison".to_string(),
+                reason: "Shared Method (+4) • Same Path (+2)".to_string(),
             },
         );
     }
 
-    if RECORD_ESSAYS.iter().any(|(sn, _, _)| *sn == n)
-        || MISSIONS
-            .iter()
-            .any(|m| m.records.iter().any(|(_, mn)| *mn == n))
-    {
+    if in_timeline {
         push_unique_rec(
             &mut recs,
             GraphRec {
-                score: 3,
+                score: WEIGHT_TIMELINE_PROXIMITY + WEIGHT_CENTRALITY,
                 label: "Timeline Milestone".to_string(),
                 href: "timeline".to_string(),
-                reason: "historical milestone".to_string(),
+                reason: "Timeline Proximity (+2) • Milestone (+1)".to_string(),
             },
         );
     }
@@ -5766,10 +5879,10 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
         push_unique_rec(
             &mut recs,
             GraphRec {
-                score: 2,
+                score: WEIGHT_SHARED_METHOD,
                 label: "Algorithm Wizard".to_string(),
                 href: "explore/which-algorithm".to_string(),
-                reason: "interactive method selection".to_string(),
+                reason: "Interactive Method Selection (+4)".to_string(),
             },
         );
     }
@@ -5779,19 +5892,18 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
             .cmp(&std::cmp::Reverse(b.score))
             .then_with(|| a.label.cmp(&b.label))
     });
-    recs.truncate(6);
+    recs.truncate(7);
     push_unique_rec(
         &mut recs,
         GraphRec {
-            score: 1,
+            score: WEIGHT_CENTRALITY,
             label: "Knowledge Map".to_string(),
             href: "map".to_string(),
-            reason: "knowledge graph hub".to_string(),
+            reason: "Knowledge Graph Hub (+1)".to_string(),
         },
     );
     recs
 }
-
 fn recommend_for_topic(topic: &TopicDef) -> Vec<GraphRec> {
     let mut recs: Vec<GraphRec> = Vec::new();
     let topic_suffix = format!("/{}", topic.slug);
@@ -6815,15 +6927,17 @@ mod tests {
         assert!(missions_html.contains("Next: Mission: ECM vs p - 1"));
         assert!(gnfs_topic.contains("Continue Exploring"));
         assert!(gnfs_topic.contains("GNFS Research Guide"));
-        assert!(
-            gnfs_topic.contains("Generated from shared guides, missions, collections, and methods")
-        );
+        assert!(gnfs_topic.contains("Score "));
+        assert!(gnfs_topic.contains("Why?"));
+        assert!(map_html.contains("pts"));
         let rsa155_html = store
             .render_record_html("10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897")
             .unwrap();
         assert!(rsa155_html.contains("Recommended Next"));
         assert!(rsa155_html.contains("GNFS Topic"));
         assert!(rsa155_html.contains("Mission: RSA-140"));
+        assert!(rsa155_html.contains("Score "));
+        assert!(rsa155_html.contains("Why?"));
         let f6_html = store.render_record_html("18446744073709551617").unwrap();
         assert!(f6_html.contains("Recommended Next"));
         assert!(f6_html.contains("Pollard p - 1 Topic"));
