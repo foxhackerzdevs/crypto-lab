@@ -118,6 +118,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/timeline",
     "GET /factordb/compare",
     "GET /factordb/explore/which-algorithm",
+    "GET /factordb/explore/recommend",
     "GET /factordb/guides",
     "GET /factordb/guides/:slug",
     "GET /factordb/missions",
@@ -2115,6 +2116,21 @@ async fn factordb_explore_wizard_page(Query(q): Query<WizardQuery>) -> Html<Stri
     ))
 }
 
+#[derive(Deserialize)]
+struct RecommendQuery {
+    interest: Option<String>,
+    level: Option<String>,
+    mode: Option<String>,
+}
+
+async fn factordb_explore_recommend_page(Query(q): Query<RecommendQuery>) -> Html<String> {
+    Html(factordb_store().render_explore_recommend_html(
+        q.interest.as_deref().unwrap_or("cryptography"),
+        q.level.as_deref().unwrap_or("intermediate"),
+        q.mode.as_deref() == Some("surprise"),
+    ))
+}
+
 async fn factordb_guides_index_page() -> Html<String> {
     Html(factordb_store().render_guides_index_html())
 }
@@ -2316,6 +2332,10 @@ fn app() -> Router {
             "/factordb/explore/which-algorithm",
             get(factordb_explore_wizard_page),
         )
+        .route(
+            "/factordb/explore/recommend",
+            get(factordb_explore_recommend_page),
+        )
         .route("/factordb/guides", get(factordb_guides_index_page))
         .route("/factordb/guides/:slug", get(factordb_guide_page))
         .route("/factordb/missions", get(factordb_missions_page))
@@ -2414,7 +2434,7 @@ mod tests {
             body["environment"],
             option_env!("LAB_API_ENV").unwrap_or("unknown")
         );
-        assert_eq!(body["endpoints"].as_array().unwrap().len(), 106);
+        assert_eq!(body["endpoints"].as_array().unwrap().len(), 107);
     }
 
     #[tokio::test]
@@ -3241,7 +3261,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(info_body["version"], env!("CARGO_PKG_VERSION"));
         let endpoints = info_body["endpoints"].as_array().unwrap();
-        assert_eq!(endpoints.len(), 106);
+        assert_eq!(endpoints.len(), 107);
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/fermat"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/chamber/ws"));
@@ -3741,6 +3761,9 @@ mod tests {
             "/factordb/compare",
             "/factordb/explore/which-algorithm",
             "/factordb/explore/which-algorithm?size=huge&balanced=yes",
+            "/factordb/explore/recommend",
+            "/factordb/explore/recommend?interest=primes&level=beginner",
+            "/factordb/explore/recommend?mode=surprise",
             "/factordb/guides",
             "/factordb/guides/rsa",
             "/factordb/guides/ecm",

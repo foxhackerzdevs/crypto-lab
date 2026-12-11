@@ -1316,6 +1316,7 @@ impl FactorDbStore {
       <a class="pill" href="compare">Compare</a>
       <a class="pill" href="map">Map</a>
       <a class="pill" href="paths">Paths</a>
+      <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="guides">Guides</a>
       <a class="pill" href="dashboard">Dashboard</a>
@@ -1928,6 +1929,7 @@ impl FactorDbStore {
       <a class="pill" href="compare">Compare</a>
       <a class="pill" href="map">Map</a>
       <a class="pill" href="paths">Paths</a>
+      <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="guides">Guides</a>
       <a class="pill" href="dashboard">Dashboard</a>
@@ -2808,6 +2810,7 @@ impl FactorDbStore {
       <p class="muted">Zero-JS server-rendered guide: answer four questions to pick the right factoring engine</p>
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="recommend">Recommend</a>
       <a class="pill" href="../compare">Compare</a>
       <a class="pill" href="../paths">Paths</a>
       <a class="pill" href="../missions">Missions</a>
@@ -2901,6 +2904,543 @@ impl FactorDbStore {
         )
     }
 
+    pub fn render_explore_recommend_html(
+        &self,
+        interest: &str,
+        level: &str,
+        surprise: bool,
+    ) -> String {
+        struct JourneyStep {
+            kind: &'static str,
+            label: String,
+            href: String,
+            why: String,
+        }
+
+        let norm_interest = match interest {
+            "factorization" | "primes" | "number-theory" | "cryptography" => interest,
+            _ => "cryptography",
+        };
+        let norm_level = match level {
+            "beginner" | "intermediate" | "advanced" => level,
+            _ => "intermediate",
+        };
+
+        let sel = |current: &str, expected: &str| -> &'static str {
+            if current == expected {
+                " selected"
+            } else {
+                ""
+            }
+        };
+
+        let mut steps: Vec<JourneyStep> = Vec::new();
+        let mut graph_signals: Vec<String> = Vec::new();
+        let route_heading: String;
+        let route_summary: String;
+
+        if surprise {
+            let TopConnectedNodes {
+                records: top_records,
+                topics: top_topics,
+                ..
+            } = self.compute_top_connected_nodes();
+            let anchor = top_records.first().cloned().unwrap_or_else(|| {
+                (
+                    "M127".to_string(),
+                    "170141183460469231731687303715884105727".to_string(),
+                    4,
+                )
+            });
+            route_heading = format!("Today's Exploration: {}", anchor.0);
+            route_summary = format!(
+                "Generated from the highest-centrality anchor in the knowledge graph ({} with {} direct links) and its top dynamic neighbors.",
+                anchor.0, anchor.2
+            );
+            steps.push(JourneyStep {
+                kind: "Anchor Record",
+                label: anchor.0.clone(),
+                href: format!("../{}", anchor.1),
+                why: format!("Highest-centrality record ({} graph links)", anchor.2),
+            });
+            if let Ok(res) = self.lookup(&anchor.1) {
+                for rec in recommend_for_record(&res).into_iter().take(4) {
+                    steps.push(JourneyStep {
+                        kind: "Connected Node",
+                        label: rec.label,
+                        href: format!("../{}", rec.href),
+                        why: rec.reason,
+                    });
+                }
+            }
+            if let Some((t_title, t_slug, t_deg)) = top_topics.first() {
+                if !steps
+                    .iter()
+                    .any(|s| s.href.ends_with(&format!("/topics/{t_slug}")))
+                {
+                    steps.push(JourneyStep {
+                        kind: "Top Topic",
+                        label: topic_pill_label(t_slug, t_title),
+                        href: format!("../topics/{t_slug}"),
+                        why: format!("Most linked topic ({t_deg} graph links)"),
+                    });
+                }
+            }
+            graph_signals.push("Graph centrality ranking (Most Important Records)".to_string());
+            graph_signals.push("Dynamic neighbor scoring via recommend_for_record".to_string());
+            graph_signals.push("Top linked topic cross-reference".to_string());
+        } else {
+            fn push_topic(steps: &mut Vec<JourneyStep>, slug: &str, why: &str) {
+                if let Some(t) = TOPIC_DEFS.iter().find(|t| t.slug == slug) {
+                    steps.push(JourneyStep {
+                        kind: "Topic",
+                        label: topic_pill_label(t.slug, t.title),
+                        href: format!("../topics/{}", t.slug),
+                        why: why.to_string(),
+                    });
+                }
+            }
+            fn push_collection(steps: &mut Vec<JourneyStep>, slug: &str, why: &str) {
+                if let Some(c) = COLLECTIONS.iter().find(|c| c.slug == slug) {
+                    steps.push(JourneyStep {
+                        kind: "Collection",
+                        label: collection_pill_label(c.slug, c.title),
+                        href: format!("../collections/{}", c.slug),
+                        why: why.to_string(),
+                    });
+                }
+            }
+            fn push_guide(steps: &mut Vec<JourneyStep>, slug: &str, why: &str) {
+                if let Some(g) = RESEARCH_GUIDES.iter().find(|g| g.slug == slug) {
+                    steps.push(JourneyStep {
+                        kind: "Guide",
+                        label: guide_pill_label(g.slug, g.title),
+                        href: format!("../guides/{}", g.slug),
+                        why: why.to_string(),
+                    });
+                }
+            }
+            fn push_mission(steps: &mut Vec<JourneyStep>, id: &str, why: &str) {
+                if let Some(m) = MISSIONS.iter().find(|m| m.id == id) {
+                    steps.push(JourneyStep {
+                        kind: "Mission",
+                        label: mission_short_label(m),
+                        href: format!("../missions#{}", m.id),
+                        why: why.to_string(),
+                    });
+                }
+            }
+            fn push_record(
+                steps: &mut Vec<JourneyStep>,
+                col_slug: &str,
+                rec_label: &str,
+                why: &str,
+            ) {
+                if let Some(col) = COLLECTIONS.iter().find(|c| c.slug == col_slug) {
+                    if let Some((lbl, n_str, _)) =
+                        col.entries.iter().find(|(lbl, _, _)| *lbl == rec_label)
+                    {
+                        steps.push(JourneyStep {
+                            kind: "Record",
+                            label: (*lbl).to_string(),
+                            href: format!("../{}", n_str),
+                            why: why.to_string(),
+                        });
+                    }
+                }
+            }
+
+            match (norm_interest, norm_level) {
+                ("cryptography", "beginner") => {
+                    route_heading = "Cryptography (Beginner) — Recommended Journey".to_string();
+                    route_summary = "Start with why balanced semiprimes underpin RSA, explore the RSA Collection, and inspect RSA-100.".to_string();
+                    push_topic(&mut steps, "rsa", "Core semiprime hardness intuition");
+                    push_collection(
+                        &mut steps,
+                        "rsa",
+                        "Shared collection with RSA Challenge benchmarks",
+                    );
+                    push_record(
+                        &mut steps,
+                        "rsa",
+                        "RSA-100",
+                        "First 100-digit RSA Challenge milestone (1991)",
+                    );
+                    push_guide(
+                        &mut steps,
+                        "rsa",
+                        "Structured reading path for RSA benchmarks",
+                    );
+                    steps.push(JourneyStep {
+                        kind: "Path",
+                        label: "Cryptography Path".to_string(),
+                        href: "../paths#path-crypto".to_string(),
+                        why: "End-to-end Cryptography exploration route".to_string(),
+                    });
+                    graph_signals.push("Shared collection: rsa".to_string());
+                    graph_signals.push("Matching topic: rsa -> RSA Research Guide".to_string());
+                }
+                ("cryptography", "intermediate") => {
+                    route_heading = "Cryptography (Intermediate) — Recommended Journey".to_string();
+                    route_summary = "Bridge MPQS-era RSA-100 to GNFS-era RSA-155 through Mission 1 and the GNFS topic.".to_string();
+                    push_topic(&mut steps, "rsa", "Shared RSA semiprime foundation");
+                    push_collection(&mut steps, "rsa", "Full RSA Challenge progression");
+                    push_record(&mut steps, "rsa", "RSA-100", "1991 MPQS baseline");
+                    push_mission(
+                        &mut steps,
+                        "mission-1",
+                        "Investigates why GNFS beat MPQS on RSA-140",
+                    );
+                    push_topic(&mut steps, "gnfs", "Shared method on RSA-130..155");
+                    push_record(&mut steps, "rsa", "RSA-155", "1999 512-bit GNFS landmark");
+                    graph_signals.push("Shared collection: rsa".to_string());
+                    graph_signals.push("Shared mission: Mission 1 (RSA-140)".to_string());
+                    graph_signals.push("Shared method: gnfs".to_string());
+                }
+                ("cryptography", "advanced") => {
+                    route_heading = "Cryptography (Advanced) — Recommended Journey".to_string();
+                    route_summary = "Dive straight into the QS-to-GNFS crossover, Mission 1, and 512-bit RSA-155.".to_string();
+                    push_topic(
+                        &mut steps,
+                        "gnfs",
+                        "Subexponential L_n[1/3, c] sieve mechanics",
+                    );
+                    push_mission(
+                        &mut steps,
+                        "mission-1",
+                        "Algorithm-selection case study on RSA-140",
+                    );
+                    steps.push(JourneyStep {
+                        kind: "Compare",
+                        label: "Compare: QS vs GNFS".to_string(),
+                        href: "../compare".to_string(),
+                        why: "Side-by-side ~110-120 digit crossover analysis".to_string(),
+                    });
+                    push_guide(&mut steps, "gnfs", "Deep-dive GNFS research guide");
+                    push_record(
+                        &mut steps,
+                        "rsa",
+                        "RSA-155",
+                        "512-bit GNFS record in live FactorDB",
+                    );
+                    steps.push(JourneyStep {
+                        kind: "Track",
+                        label: "Advanced Factoring Track".to_string(),
+                        href: "../learn/advanced".to_string(),
+                        why: "Case studies and algorithm-choice challenges".to_string(),
+                    });
+                    graph_signals.push("Shared topic: gnfs".to_string());
+                    graph_signals.push("Matching guide: GNFS Research Guide".to_string());
+                    graph_signals.push("Method comparison: QS vs GNFS".to_string());
+                }
+                ("factorization", "beginner") => {
+                    route_heading =
+                        "Factorization Algorithms (Beginner) — Recommended Journey".to_string();
+                    route_summary = "Learn classic small-and-medium integer factoring methods before moving to sieves.".to_string();
+                    push_topic(
+                        &mut steps,
+                        "pollard",
+                        "Birthday-paradox cycle detection (O(n^(1/4)))",
+                    );
+                    push_topic(
+                        &mut steps,
+                        "dixon",
+                        "Congruence of squares x^2 = y^2 (mod n)",
+                    );
+                    push_topic(
+                        &mut steps,
+                        "squfof",
+                        "O(1)-space continued-fraction form reduction",
+                    );
+                    steps.push(JourneyStep {
+                        kind: "Wizard",
+                        label: "Algorithm Selection Wizard".to_string(),
+                        href: "../explore/which-algorithm".to_string(),
+                        why: "Match input size & constraints to a factoring engine".to_string(),
+                    });
+                    steps.push(JourneyStep {
+                        kind: "Path",
+                        label: "Factorization Path".to_string(),
+                        href: "../paths#path-factor".to_string(),
+                        why: "Ordered progression from Rho to GNFS".to_string(),
+                    });
+                    graph_signals
+                        .push("Shared factoring topics: pollard, dixon, squfof".to_string());
+                    graph_signals.push("Interactive selection: Algorithm Wizard".to_string());
+                }
+                ("factorization", "intermediate") => {
+                    route_heading =
+                        "Factorization Algorithms (Intermediate) — Recommended Journey".to_string();
+                    route_summary =
+                        "See why Lenstra's ECM replaced Pollard p - 1 for 20-to-60-digit factors."
+                            .to_string();
+                    push_topic(
+                        &mut steps,
+                        "pollard-p1",
+                        "Fixed-group smooth p - 1 factoring",
+                    );
+                    push_topic(&mut steps, "ecm", "Random elliptic curve group orders");
+                    push_record(
+                        &mut steps,
+                        "cunningham",
+                        "CF-32d",
+                        "Medium-factor ECM showcase record",
+                    );
+                    push_mission(&mut steps, "mission-2", "Compares p - 1 vs ECM directly");
+                    push_guide(&mut steps, "ecm", "Structured ECM research guide");
+                    graph_signals.push("Shared mission: Mission 2 (ECM vs p - 1)".to_string());
+                    graph_signals.push("Matching guide: ECM Research Guide".to_string());
+                    graph_signals.push("Featured record: CF-32d".to_string());
+                }
+                ("factorization", "advanced") => {
+                    route_heading =
+                        "Factorization Algorithms (Advanced) — Recommended Journey".to_string();
+                    route_summary = "Compare sieve regimes and trace the GNFS takeover from RSA-130 to RSA-155.".to_string();
+                    steps.push(JourneyStep {
+                        kind: "Compare",
+                        label: "Compare: QS vs GNFS".to_string(),
+                        href: "../compare".to_string(),
+                        why: "Memory, complexity, and crossover trade-offs".to_string(),
+                    });
+                    push_topic(
+                        &mut steps,
+                        "gnfs",
+                        "Algebraic & rational smoothness sieving",
+                    );
+                    push_mission(&mut steps, "mission-1", "RSA-140 decision reasoning");
+                    steps.push(JourneyStep {
+                        kind: "Timeline",
+                        label: "Historical Breakthroughs Timeline".to_string(),
+                        href: "../timeline".to_string(),
+                        why: "1981-2005 sieve milestones".to_string(),
+                    });
+                    push_record(&mut steps, "rsa", "RSA-155", "512-bit GNFS landmark");
+                    graph_signals.push("Shared topic: gnfs".to_string());
+                    graph_signals.push("Shared mission: Mission 1 (RSA-140)".to_string());
+                    graph_signals.push("Historical milestone: Timeline".to_string());
+                }
+                ("primes", "beginner") => {
+                    route_heading = "Prime Discovery (Beginner) — Recommended Journey".to_string();
+                    route_summary = "Explore Mersenne primes, Lucas's 1876 proof on M127, and the Prime Discovery Path.".to_string();
+                    push_topic(
+                        &mut steps,
+                        "mersenne",
+                        "2^p - 1 structure and Lucas-Lehmer test",
+                    );
+                    push_record(
+                        &mut steps,
+                        "mersenne",
+                        "M127",
+                        "Lucas 1876 39-digit Mersenne prime",
+                    );
+                    steps.push(JourneyStep {
+                        kind: "Path",
+                        label: "Prime Discovery Path".to_string(),
+                        href: "../paths#path-primes".to_string(),
+                        why: "Curated route through Mersenne primes".to_string(),
+                    });
+                    steps.push(JourneyStep {
+                        kind: "Investigation",
+                        label: "Investigation: M127".to_string(),
+                        href: "../missions#investigation-m127".to_string(),
+                        why: "Guided investigation of Lucas-Lehmer primality".to_string(),
+                    });
+                    steps.push(JourneyStep {
+                        kind: "Timeline",
+                        label: "Timeline Milestone (1876)".to_string(),
+                        href: "../timeline".to_string(),
+                        why: "Historical context for M127".to_string(),
+                    });
+                    graph_signals.push("Shared collection: mersenne".to_string());
+                    graph_signals.push("Featured record: M127".to_string());
+                    graph_signals.push("Related investigation: M127".to_string());
+                }
+                ("primes", _) => {
+                    route_heading = format!(
+                        "Prime Discovery ({}) — Recommended Journey",
+                        if norm_level == "advanced" {
+                            "Advanced"
+                        } else {
+                            "Intermediate"
+                        }
+                    );
+                    route_summary = "Contrast composite Mersenne numbers like M67 with prime records like M127.".to_string();
+                    push_collection(&mut steps, "mersenne", "Full M11..M127 collection");
+                    push_record(
+                        &mut steps,
+                        "mersenne",
+                        "M67",
+                        "Cole's 1903 silent chalkboard proof",
+                    );
+                    push_record(&mut steps, "mersenne", "M127", "Lucas 1876 39-digit prime");
+                    push_topic(
+                        &mut steps,
+                        "mersenne",
+                        "Lucas-Lehmer test & even perfect numbers",
+                    );
+                    steps.push(JourneyStep {
+                        kind: "Investigation",
+                        label: "Investigation: M127".to_string(),
+                        href: "../missions#investigation-m127".to_string(),
+                        why: "Deep dive into M127's historical impact".to_string(),
+                    });
+                    steps.push(JourneyStep {
+                        kind: "Timeline",
+                        label: "Historical Breakthroughs Timeline".to_string(),
+                        href: "../timeline".to_string(),
+                        why: "1876-1903 prime & factoring milestones".to_string(),
+                    });
+                    graph_signals.push("Shared collection: mersenne".to_string());
+                    graph_signals.push("Featured records: M67, M127".to_string());
+                }
+                _ => {
+                    route_heading = format!(
+                        "Number Theory ({}) — Recommended Journey",
+                        match norm_level {
+                            "beginner" => "Beginner",
+                            "advanced" => "Advanced",
+                            _ => "Intermediate",
+                        }
+                    );
+                    route_summary = "Trace Fermat numbers from Euler's F5 proof to Cunningham lifecycle states (P, PRP, CF, FF).".to_string();
+                    push_topic(&mut steps, "fermat", "Double-exponential F_k = 2^(2^k) + 1");
+                    push_record(&mut steps, "fermat", "F5", "Euler 1732: 641 * 6700417");
+                    push_record(
+                        &mut steps,
+                        "fermat",
+                        "F6",
+                        "Landry 1880 / Pollard p - 1 showcase",
+                    );
+                    push_collection(
+                        &mut steps,
+                        "cunningham",
+                        "Lifecycle Spotlight: P, PRP, CF, FF",
+                    );
+                    push_mission(
+                        &mut steps,
+                        "mission-3",
+                        "Three-century arc from F5 to Cunningham",
+                    );
+                    steps.push(JourneyStep {
+                        kind: "Path",
+                        label: "Fermat & Cunningham Path".to_string(),
+                        href: "../paths#path-fermat".to_string(),
+                        why: "Connected algebraic factorization route".to_string(),
+                    });
+                    graph_signals.push("Shared collections: fermat, cunningham".to_string());
+                    graph_signals
+                        .push("Shared mission: Mission 3 (Euler -> Cunningham)".to_string());
+                }
+            }
+        }
+
+        let mut step_rows = String::new();
+        for (i, s) in steps.iter().enumerate() {
+            step_rows.push_str(&format!(
+                "<tr><td><strong>{}</strong></td><td><span class=\"pill\">{}</span></td><td><a href=\"{}\"><strong>{}</strong></a></td><td class=\"muted\">{}</td></tr>",
+                i + 1,
+                html_escape(s.kind),
+                html_escape(&s.href),
+                html_escape(&s.label),
+                html_escape(&s.why),
+            ));
+        }
+        let signal_items: String = graph_signals
+            .iter()
+            .map(|sig| format!("<li>{}</li>", html_escape(sig)))
+            .collect::<Vec<_>>()
+            .join("");
+
+        format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recommendation Engine — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../../factordb">&larr; FactorDB Index</a>
+      <h1>Interactive Recommendation Engine</h1>
+      <p class="muted">Enter the FactorDB knowledge graph by intent: pick a topic area and experience level, or try Surprise Me</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="../map">Knowledge Map</a>
+      <a class="pill" href="which-algorithm">Wizard</a>
+      <a class="pill" href="../paths">Paths</a>
+      <a class="pill" href="../missions">Missions</a>
+      <a class="pill" href="../guides">Guides</a>
+    </div>
+  </header>
+
+  <section class="panel">
+    <h2>1. Choose Your Focus</h2>
+    <form class="wizard-form" method="get" action="recommend">
+      <div class="wizard-grid">
+        <label>
+          <span class="label">What are you interested in?</span>
+          <select name="interest">
+            <option value="cryptography"{}>Cryptography</option>
+            <option value="factorization"{}>Factorization Algorithms</option>
+            <option value="primes"{}>Prime Discovery</option>
+            <option value="number-theory"{}>Number Theory</option>
+          </select>
+        </label>
+        <label>
+          <span class="label">Experience Level</span>
+          <select name="level">
+            <option value="beginner"{}>Beginner</option>
+            <option value="intermediate"{}>Intermediate</option>
+            <option value="advanced"{}>Advanced</option>
+          </select>
+        </label>
+      </div>
+      <div style="margin-top:0.9rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <button type="submit">Build My Journey</button>
+        <button type="submit" name="mode" value="surprise">Surprise Me</button>
+        <a class="pill" href="recommend">Reset</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>2. {}</h2>
+    <p class="muted">{}</p>
+    <table>
+      <thead><tr><th>Step</th><th>Type</th><th>Destination</th><th>Graph Rationale</th></tr></thead>
+      <tbody>{step_rows}</tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>3. Why These Recommendations?</h2>
+    <p class="muted">This route is assembled deterministically from FactorDB's knowledge graph edges:</p>
+    <ul>{signal_items}</ul>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.75rem;">
+      <a class="pill" href="../map">Explore Full Knowledge Map</a>
+      <a class="pill" href="../compare">Compare Algorithms</a>
+      <a class="pill" href="../timeline">Historical Timeline</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>"##,
+            sel(norm_interest, "cryptography"),
+            sel(norm_interest, "factorization"),
+            sel(norm_interest, "primes"),
+            sel(norm_interest, "number-theory"),
+            sel(norm_level, "beginner"),
+            sel(norm_level, "intermediate"),
+            sel(norm_level, "advanced"),
+            html_escape(&route_heading),
+            html_escape(&route_summary),
+        )
+    }
+
     pub fn render_guides_index_html(&self) -> String {
         let mut cards = String::new();
         for g in RESEARCH_GUIDES {
@@ -2930,6 +3470,7 @@ impl FactorDbStore {
       <p class="muted">Curated journeys connecting concepts, historical milestones, records, and CLI experiments</p>
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="paths">Exploration Paths</a>
       <a class="pill" href="missions">Missions</a>
@@ -3131,6 +3672,7 @@ impl FactorDbStore {
       <a class="pill" href="guides">Guides</a>
       <a class="pill" href="map">Map</a>
       <a class="pill" href="paths">Paths</a>
+      <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="compare">Compare</a>
       <a class="pill" href="timeline">Timeline</a>
@@ -3324,6 +3866,7 @@ impl FactorDbStore {
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="map">Knowledge Map</a>
       <a class="pill" href="guides">Guides</a>
+      <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="timeline">Timeline</a>
     </div>
@@ -3600,6 +4143,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="missions">Missions</a>
+      <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="timeline">Timeline</a>
     </div>
@@ -6253,6 +6797,17 @@ mod tests {
         assert!(map_html.contains("6. Topic &rarr; Method &rarr; Record Relationships"));
         assert!(map_html.contains("7. Recommended Next Nodes"));
         assert!(map_html.contains("8. Top Connected Nodes"));
+        let rec_crypto = store.render_explore_recommend_html("cryptography", "intermediate", false);
+        assert!(rec_crypto.contains("Interactive Recommendation Engine"));
+        assert!(rec_crypto.contains("Cryptography (Intermediate)"));
+        assert!(rec_crypto.contains("Mission: RSA-140"));
+        assert!(rec_crypto.contains("Why These Recommendations?"));
+        let rec_primes = store.render_explore_recommend_html("primes", "beginner", false);
+        assert!(rec_primes.contains("Prime Discovery (Beginner)"));
+        assert!(rec_primes.contains("M127"));
+        let rec_surprise =
+            store.render_explore_recommend_html("cryptography", "intermediate", true);
+        assert!(rec_surprise.contains("Today&#39;s Exploration:"));
         assert!(map_html.contains("Most Important Records"));
         assert!(map_html.contains("Most Linked Topics"));
         assert!(map_html.contains("Most Referenced Methods"));
