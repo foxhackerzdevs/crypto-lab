@@ -3079,6 +3079,9 @@ impl FactorDbStore {
                 challenge: "Why did GNFS defeat both ECM and MPQS on RSA-140?",
                 answer: "Both prime factors of RSA-140 are 70 digits long (too large for ECM, which scales with the smallest factor p) and 140 digits sits well past the ~110-120 digit crossover where GNFS's L_n[1/3, c] complexity overtakes MPQS's L_n[1/2, 1].",
                 next_links: &[
+                    ("Guide: GNFS", "guides/gnfs"),
+                    ("Collection: RSA", "collections/rsa"),
+                    ("Compare: QS vs GNFS", "compare"),
                     ("Try Wizard (Huge + Balanced)", "explore/which-algorithm?size=huge&balanced=yes&memory=normal"),
                     ("Next: Mission 2 ↓", "#mission-2"),
                 ],
@@ -3102,6 +3105,8 @@ impl FactorDbStore {
                 challenge: "What fundamental constraint traps Pollard p - 1 that ECM escapes?",
                 answer: "Pollard p - 1 works in the fixed group (Z/pZ)* of order p - 1: if p - 1 has a large prime factor, increasing B1 fails. ECM samples random elliptic curves E(F_p) whose group orders vary across [p + 1 - 2*sqrt(p), p + 1 + 2*sqrt(p)], giving repeated independent chances at smoothness.",
                 next_links: &[
+                    ("Guide: ECM", "guides/ecm"),
+                    ("Compare: p - 1 vs ECM", "compare"),
                     ("Try Wizard (Medium Factor)", "explore/which-algorithm?size=large&factor_hint=medium_factor"),
                     ("Next: Mission 3 ↓", "#mission-3"),
                 ],
@@ -3127,6 +3132,8 @@ impl FactorDbStore {
                 answer: "Cunningham entries span proven primes P (2^61 - 1), probable primes PRP (2^89 - 1), partially factored composites CF (10^12 + 1 with factor 73 and an 11-digit cofactor), and fully factored entries FF (F6 = 274177 × 67280421310721).",
                 next_links: &[
                     ("Explore Cunningham Spotlight", "collections/cunningham"),
+                    ("Topic: Fermat", "topics/fermat"),
+                    ("Knowledge Map", "map"),
                     ("Guided Investigation ↓", "#investigation-m127"),
                 ],
             },
@@ -3176,7 +3183,7 @@ impl FactorDbStore {
                 .join(" ");
 
             cards.push_str(&format!(
-                "<section id=\"{}\" class=\"panel\"><span class=\"muted\">{}</span><h2>{}</h2><p><strong>Context:</strong> {}</p><p><strong>Records to Explore:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{rec_pills}</div><p><strong>Topics &amp; Tools:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{topic_pills}</div><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p></div></details></div><div class=\"lesson-complete\"><strong>Where Next?</strong><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></div></section>",
+                "<section id=\"{}\" class=\"panel\"><span class=\"muted\">{}</span><h2>{}</h2><p><strong>Context:</strong> {}</p><p><strong>Records to Explore:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{rec_pills}</div><p><strong>Topics &amp; Tools:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{topic_pills}</div><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p></div></details></div><div class=\"lesson-complete\"><strong>Recommended Follow-ups:</strong><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></div></section>",
                 html_escape(m.id),
                 html_escape(m.badge),
                 html_escape(m.title),
@@ -3582,6 +3589,19 @@ impl FactorDbStore {
       <tbody>{rel_rows}</tbody>
     </table>
   </section>
+  <section class="panel">
+    <h2>7. Recommended Next Nodes</h2>
+    <p class="muted">Follow curated next stops from landmark records across the graph:</p>
+    <table>
+      <thead><tr><th>Anchor Node</th><th>Recommended Next</th></tr></thead>
+      <tbody>
+        <tr><td><a href="10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897">RSA-155</a></td><td><a class="pill" href="topics/gnfs">GNFS Topic</a> <a class="pill" href="guides/rsa">RSA Guide</a> <a class="pill" href="timeline">Timeline</a> <a class="pill" href="missions#mission-1">Mission 1: RSA-140</a> <a class="pill" href="compare">QS vs GNFS</a></td></tr>
+        <tr><td><a href="18446744073709551617">F6 (2^64 + 1)</a></td><td><a class="pill" href="topics/pollard-p1">Pollard p - 1 Topic</a> <a class="pill" href="collections/cunningham">Cunningham Collection</a> <a class="pill" href="340282366920938463463374607431768211457">F7 Story</a> <a class="pill" href="missions#mission-3">Mission 3</a></td></tr>
+        <tr><td><a href="10000030000000000000000007000021">CF-32d</a></td><td><a class="pill" href="topics/ecm">ECM Topic</a> <a class="pill" href="guides/ecm">ECM Guide</a> <a class="pill" href="missions#mission-2">Mission 2: ECM vs p - 1</a> <a class="pill" href="compare">Compare</a></td></tr>
+        <tr><td><a href="170141183460469231731687303715884105727">M127</a></td><td><a class="pill" href="topics/mersenne">Mersenne Topic</a> <a class="pill" href="collections/mersenne">Mersenne Collection</a> <a class="pill" href="missions#investigation-m127">Investigation: M127</a> <a class="pill" href="paths#path-primes">Prime Discovery Path</a></td></tr>
+      </tbody>
+    </table>
+  </section>
 </main>
 </body>
 </html>"##,
@@ -3674,6 +3694,47 @@ impl FactorDbStore {
             )
         };
 
+        let (mission_href, mission_lbl, guide_href, guide_lbl) = match topic.slug {
+            "gnfs" => (
+                "../missions#mission-1",
+                "Mission 1: How Would You Factor RSA-140?",
+                "../guides/gnfs",
+                "GNFS Research Guide",
+            ),
+            "rsa" | "qs" => (
+                "../missions#mission-1",
+                "Mission 1: How Would You Factor RSA-140?",
+                "../guides/rsa",
+                "RSA Research Guide",
+            ),
+            "ecm" | "pollard-p1" => (
+                "../missions#mission-2",
+                "Mission 2: Why Did ECM Replace Pollard p - 1?",
+                "../guides/ecm",
+                "ECM Research Guide",
+            ),
+            "fermat" | "cunningham" => (
+                "../missions#mission-3",
+                "Mission 3: From Euler's F5 to the Cunningham Project",
+                "../guides",
+                "All Research Guides",
+            ),
+            "mersenne" => (
+                "../missions#investigation-m127",
+                "Investigation: Why M127 Was So Important",
+                "../guides",
+                "All Research Guides",
+            ),
+            _ => (
+                "../missions",
+                "Research Missions",
+                "../guides",
+                "All Research Guides",
+            ),
+        };
+        let continue_exploring_panel = format!(
+            "<section class=\"panel\"><h2>Continue Exploring</h2><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{guide_href}\">{guide_lbl}</a><a class=\"pill\" href=\"{mission_href}\">{mission_lbl}</a><a class=\"pill\" href=\"../compare\">Compare Methods</a><a class=\"pill\" href=\"../explore/which-algorithm\">Algorithm Wizard</a><a class=\"pill\" href=\"../timeline\">Timeline</a><a class=\"pill\" href=\"../map\">Knowledge Map</a></div></section>"
+        );
         let title = html_escape(topic.title);
         let summary = html_escape(topic.summary);
         let overview = html_escape(topic.overview);
@@ -3754,6 +3815,7 @@ impl FactorDbStore {
   </section>
   {method_stats_panel}
   {essays_panel}
+  {continue_exploring_panel}
 </main>
 </body>
 </html>"#
@@ -4276,6 +4338,70 @@ impl FactorDbStore {
             )
         };
 
+        let mut next_nodes: Vec<(&str, &str)> = Vec::new();
+        match rec.n.as_str() {
+            "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"
+            | "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683"
+            | "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"
+            | "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557" => {
+                next_nodes.push(("GNFS Topic", "topics/gnfs"));
+                next_nodes.push(("RSA Guide", "guides/rsa"));
+                next_nodes.push(("Timeline Milestone", "timeline"));
+                next_nodes.push(("Mission: RSA-140", "missions#mission-1"));
+                next_nodes.push(("Compare: QS vs GNFS", "compare"));
+            }
+            "18446744073709551617" => {
+                next_nodes.push(("Pollard p - 1 Topic", "topics/pollard-p1"));
+                next_nodes.push(("Cunningham Collection", "collections/cunningham"));
+                next_nodes.push(("F7 Story", "340282366920938463463374607431768211457"));
+                next_nodes.push(("Mission: Euler -> Cunningham", "missions#mission-3"));
+            }
+            "170141183460469231731687303715884105727" => {
+                next_nodes.push(("Mersenne Topic", "topics/mersenne"));
+                next_nodes.push(("Investigation: M127", "missions#investigation-m127"));
+                next_nodes.push(("Prime Discovery Path", "paths#path-primes"));
+                next_nodes.push(("Timeline: 1876 Milestone", "timeline"));
+            }
+            "10000030000000000000000007000021" => {
+                next_nodes.push(("ECM Topic", "topics/ecm"));
+                next_nodes.push(("ECM Guide", "guides/ecm"));
+                next_nodes.push(("Mission: ECM vs p - 1", "missions#mission-2"));
+                next_nodes.push(("Compare: p - 1 vs ECM", "compare"));
+            }
+            _ => {
+                if res.collections.iter().any(|c| c == "rsa") {
+                    next_nodes.push(("RSA Topic", "topics/rsa"));
+                    next_nodes.push(("RSA Guide", "guides/rsa"));
+                    next_nodes.push(("Compare: QS vs GNFS", "compare"));
+                } else if res.collections.iter().any(|c| c == "cunningham" || c == "fermat") {
+                    next_nodes.push(("Cunningham Collection", "collections/cunningham"));
+                    next_nodes.push(("Fermat Topic", "topics/fermat"));
+                    next_nodes.push(("Mission: Euler -> Cunningham", "missions#mission-3"));
+                } else if res.collections.iter().any(|c| c == "mersenne") {
+                    next_nodes.push(("Mersenne Topic", "topics/mersenne"));
+                    next_nodes.push(("Prime Discovery Path", "paths#path-primes"));
+                } else {
+                    next_nodes.push(("Algorithm Wizard", "explore/which-algorithm"));
+                    next_nodes.push(("Exploration Paths", "paths"));
+                }
+            }
+        }
+        next_nodes.push(("Knowledge Map", "map"));
+        let next_pills: String = next_nodes
+            .iter()
+            .map(|(lbl, href)| {
+                format!(
+                    "<a class=\"pill\" href=\"{}\">{}</a>",
+                    html_escape(href),
+                    html_escape(lbl)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let recommended_next_panel = format!(
+            "<section class=\"panel\"><h2>Recommended Next</h2><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></section>"
+        );
+
         Ok(format!(
             r#"<!doctype html>
 <html lang="en">
@@ -4325,6 +4451,7 @@ impl FactorDbStore {
     </table>
   </section>
   {related_panel}
+  {recommended_next_panel}
 </main>
 </body>
 </html>"#,
@@ -5537,7 +5664,22 @@ mod tests {
         assert!(map_html.contains("3. Learning &amp; Guided Journeys"));
         assert!(map_html.contains("5. Path Overlay"));
         assert!(map_html.contains("6. Topic &rarr; Method &rarr; Record Relationships"));
+        assert!(map_html.contains("7. Recommended Next Nodes"));
+        assert!(missions_html.contains("Recommended Follow-ups:"));
+        assert!(gnfs_topic.contains("Continue Exploring"));
+        assert!(gnfs_topic.contains("GNFS Research Guide"));
+        let rsa155_html = store
+            .render_record_html("10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897")
+            .unwrap();
+        assert!(rsa155_html.contains("Recommended Next"));
+        assert!(rsa155_html.contains("GNFS Topic"));
+        assert!(rsa155_html.contains("Mission: RSA-140"));
+        let f6_html = store.render_record_html("18446744073709551617").unwrap();
+        assert!(f6_html.contains("Recommended Next"));
+        assert!(f6_html.contains("Pollard p - 1 Topic"));
+        assert!(f6_html.contains("Cunningham Collection"));
         let ecm_topic = store.render_topic_html("ecm").unwrap();
+        assert!(ecm_topic.contains("ECM Research Guide"));
         assert!(ecm_topic.contains("Milestones &amp; Evolution"));
         assert!(ecm_topic.contains("Featured Essays"));
         let f7_html = store
