@@ -3047,100 +3047,8 @@ impl FactorDbStore {
     }
 
     pub fn render_missions_html(&self) -> String {
-        struct Mission<'a> {
-            id: &'a str,
-            title: &'a str,
-            badge: &'a str,
-            context: &'a str,
-            records: &'a [(&'a str, &'a str)],
-            topics: &'a [(&'a str, &'a str)],
-            challenge: &'a str,
-            answer: &'a str,
-            next_links: &'a [(&'a str, &'a str)],
-        }
-        let missions = [
-            Mission {
-                id: "mission-1",
-                title: "Mission 1: How Would You Factor RSA-140?",
-                badge: "Mission 1 of 3",
-                context: "RSA-140 is a balanced 140-digit (463-bit) RSA Challenge semiprime factored in February 1999. Trace why Pollard Rho, Pollard p - 1, ECM, and even MPQS are outmatched here, and why GNFS won.",
-                records: &[
-                    ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
-                    ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
-                    ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"),
-                ],
-                topics: &[
-                    ("Topic: GNFS", "topics/gnfs"),
-                    ("Guide: GNFS", "guides/gnfs"),
-                    ("Compare: QS vs GNFS", "compare"),
-                    ("Collection: RSA", "collections/rsa"),
-                    ("Timeline", "timeline"),
-                ],
-                challenge: "Why did GNFS defeat both ECM and MPQS on RSA-140?",
-                answer: "Both prime factors of RSA-140 are 70 digits long (too large for ECM, which scales with the smallest factor p) and 140 digits sits well past the ~110-120 digit crossover where GNFS's L_n[1/3, c] complexity overtakes MPQS's L_n[1/2, 1].",
-                next_links: &[
-                    ("Guide: GNFS", "guides/gnfs"),
-                    ("Collection: RSA", "collections/rsa"),
-                    ("Compare: QS vs GNFS", "compare"),
-                    ("Try Wizard (Huge + Balanced)", "explore/which-algorithm?size=huge&balanced=yes&memory=normal"),
-                    ("Next: Mission 2 ↓", "#mission-2"),
-                ],
-            },
-            Mission {
-                id: "mission-2",
-                title: "Mission 2: Why Did ECM Replace Pollard p - 1 for Medium Factors?",
-                badge: "Mission 2 of 3",
-                context: "Pollard's p - 1 (1974) splits F6 instantaneously, yet fails on most composites with 20-to-60-digit factors. Investigate how Hendrik Lenstra's 1985 Elliptic Curve Method solved that single-group limitation.",
-                records: &[
-                    ("CF-32d", "10000030000000000000000007000021"),
-                    ("F6", "18446744073709551617"),
-                    ("M67", "147573952589676412927"),
-                ],
-                topics: &[
-                    ("Topic: Pollard p - 1", "topics/pollard-p1"),
-                    ("Topic: ECM", "topics/ecm"),
-                    ("Guide: ECM", "guides/ecm"),
-                    ("Compare: p - 1 vs ECM", "compare"),
-                ],
-                challenge: "What fundamental constraint traps Pollard p - 1 that ECM escapes?",
-                answer: "Pollard p - 1 works in the fixed group (Z/pZ)* of order p - 1: if p - 1 has a large prime factor, increasing B1 fails. ECM samples random elliptic curves E(F_p) whose group orders vary across [p + 1 - 2*sqrt(p), p + 1 + 2*sqrt(p)], giving repeated independent chances at smoothness.",
-                next_links: &[
-                    ("Guide: ECM", "guides/ecm"),
-                    ("Compare: p - 1 vs ECM", "compare"),
-                    ("Try Wizard (Medium Factor)", "explore/which-algorithm?size=large&factor_hint=medium_factor"),
-                    ("Next: Mission 3 ↓", "#mission-3"),
-                ],
-            },
-            Mission {
-                id: "mission-3",
-                title: "Mission 3: From Euler's F5 to the Cunningham Project",
-                badge: "Mission 3 of 3",
-                context: "Follow the three-century arc from Leonhard Euler's 1732 modular-divisor proof on F5 = 2^32 + 1 through Landry's F6 (1880), Morrison & Brillhart's CFRAC on F7 (1970), and modern Cunningham lifecycle tracking.",
-                records: &[
-                    ("F5", "4294967297"),
-                    ("F6", "18446744073709551617"),
-                    ("F7", "340282366920938463463374607431768211457"),
-                    ("10^12 + 1", "1000000000001"),
-                ],
-                topics: &[
-                    ("Topic: Fermat", "topics/fermat"),
-                    ("Collection: Fermat", "collections/fermat"),
-                    ("Collection: Cunningham", "collections/cunningham"),
-                    ("Timeline", "timeline"),
-                ],
-                challenge: "How does the Cunningham collection demonstrate every FactorDB lifecycle state in one place?",
-                answer: "Cunningham entries span proven primes P (2^61 - 1), probable primes PRP (2^89 - 1), partially factored composites CF (10^12 + 1 with factor 73 and an 11-digit cofactor), and fully factored entries FF (F6 = 274177 × 67280421310721).",
-                next_links: &[
-                    ("Explore Cunningham Spotlight", "collections/cunningham"),
-                    ("Topic: Fermat", "topics/fermat"),
-                    ("Knowledge Map", "map"),
-                    ("Guided Investigation ↓", "#investigation-m127"),
-                ],
-            },
-        ];
-
         let mut cards = String::new();
-        for m in &missions {
+        for (idx, m) in MISSIONS.iter().enumerate() {
             let mut rec_pills = String::new();
             for (lbl, n_str) in m.records {
                 let st_badge = self
@@ -3169,14 +3077,14 @@ impl FactorDbStore {
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
-            let next_pills: String = m
-                .next_links
-                .iter()
-                .map(|(lbl, href)| {
+            let next_pills: String = recommend_for_mission(m, idx)
+                .into_iter()
+                .map(|rec| {
                     format!(
-                        "<a class=\"pill\" href=\"{}\">{}</a>",
-                        html_escape(href),
-                        html_escape(lbl)
+                        "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                        html_escape(&rec.href),
+                        html_escape(&rec.reason),
+                        html_escape(&rec.label)
                     )
                 })
                 .collect::<Vec<_>>()
@@ -3441,6 +3349,105 @@ impl FactorDbStore {
         )
     }
 
+    fn compute_top_connected_nodes(&self) -> TopConnectedNodes {
+        let mut rec_deg: HashMap<&'static str, (&'static str, usize)> = HashMap::new();
+        let mut bump_rec = |lbl: &'static str, n: &'static str| {
+            let entry = rec_deg.entry(n).or_insert((lbl, 0));
+            entry.1 += 1;
+        };
+        for col in COLLECTIONS {
+            for (lbl, n, _) in col.entries {
+                bump_rec(lbl, n);
+            }
+        }
+        for t in TOPIC_DEFS {
+            for (lbl, n) in t.records {
+                bump_rec(lbl, n);
+            }
+        }
+        for g in RESEARCH_GUIDES {
+            for (lbl, n, _) in g.records {
+                bump_rec(lbl, n);
+            }
+        }
+        for m in MISSIONS {
+            for (lbl, n) in m.records {
+                bump_rec(lbl, n);
+            }
+        }
+        for (n, _, _) in RECORD_ESSAYS {
+            if let Some(entry) = rec_deg.get_mut(n) {
+                entry.1 += 1;
+            }
+        }
+        let mut top_records: Vec<(String, String, usize)> = rec_deg
+            .into_iter()
+            .map(|(n, (lbl, deg))| (lbl.to_string(), n.to_string(), deg))
+            .collect();
+        top_records.sort_by(|a, b| {
+            std::cmp::Reverse(a.2)
+                .cmp(&std::cmp::Reverse(b.2))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        top_records.truncate(5);
+
+        let mut top_topics: Vec<(String, String, usize)> = TOPIC_DEFS
+            .iter()
+            .map(|t| {
+                let suffix = format!("/{}", t.slug);
+                let guide_refs = RESEARCH_GUIDES
+                    .iter()
+                    .filter(|g| g.concepts.iter().any(|(_, href)| href.ends_with(&suffix)))
+                    .count();
+                let mission_refs = MISSIONS
+                    .iter()
+                    .filter(|m| m.topics.iter().any(|(_, href)| href.ends_with(&suffix)))
+                    .count();
+                let deg = t.collections.len()
+                    + t.methods.len()
+                    + t.records.len()
+                    + guide_refs
+                    + mission_refs;
+                (t.title.to_string(), t.slug.to_string(), deg)
+            })
+            .collect();
+        top_topics.sort_by(|a, b| {
+            std::cmp::Reverse(a.2)
+                .cmp(&std::cmp::Reverse(b.2))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        top_topics.truncate(5);
+
+        let mut method_counts: HashMap<String, usize> = HashMap::new();
+        for t in TOPIC_DEFS {
+            for m in t.methods {
+                *method_counts.entry((*m).to_string()).or_insert(0) += 1;
+            }
+        }
+        if let Ok(guard) = self.records.read() {
+            for rec in guard.values() {
+                for ev in &rec.events {
+                    if let RecordEvent::FactorDiscovered { method, .. } = ev {
+                        *method_counts.entry(method.clone()).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        let mut top_methods: Vec<(String, usize)> = method_counts.into_iter().collect();
+        top_methods.sort_by(|a, b| {
+            std::cmp::Reverse(a.1)
+                .cmp(&std::cmp::Reverse(b.1))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        top_methods.truncate(6);
+
+        TopConnectedNodes {
+            records: top_records,
+            topics: top_topics,
+            methods: top_methods,
+        }
+    }
+
     pub fn render_map_html(&self) -> String {
         let stats = self.stats();
         let col_pills: String = COLLECTIONS
@@ -3511,6 +3518,67 @@ impl FactorDbStore {
                 html_escape(t.title),
             ));
         }
+
+        let TopConnectedNodes {
+            records: top_records,
+            topics: top_topics,
+            methods: top_methods,
+        } = self.compute_top_connected_nodes();
+        let mut dynamic_rec_rows = String::new();
+        for (lbl, n_str, _deg) in top_records.iter().take(4) {
+            if let Ok(res) = self.lookup(n_str) {
+                let pills: String = recommend_for_record(&res)
+                    .into_iter()
+                    .take(5)
+                    .map(|rec| {
+                        format!(
+                            "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                            html_escape(&rec.href),
+                            html_escape(&rec.reason),
+                            html_escape(&rec.label)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                dynamic_rec_rows.push_str(&format!(
+                    "<tr><td><a href=\"{}\">{}</a></td><td>{pills}</td></tr>",
+                    html_escape(n_str),
+                    html_escape(lbl)
+                ));
+            }
+        }
+        let top_rec_rows: String = top_records
+            .iter()
+            .map(|(lbl, n_str, deg)| {
+                format!(
+                    "<tr><td><a href=\"{}\">{}</a></td><td>{deg} graph links</td></tr>",
+                    html_escape(n_str),
+                    html_escape(lbl)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        let top_topic_rows: String = top_topics
+            .iter()
+            .map(|(title, slug, deg)| {
+                format!(
+                    "<tr><td><a href=\"topics/{}\">{}</a></td><td>{deg} graph links</td></tr>",
+                    html_escape(slug),
+                    html_escape(title)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        let top_method_rows: String = top_methods
+            .iter()
+            .map(|(method, deg)| {
+                let m_esc = html_escape(method);
+                format!(
+                    "<tr><td><a href=\"method/{m_esc}\"><code>{m_esc}</code></a></td><td>{deg} references</td></tr>"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
 
         format!(
             r##"<!doctype html>
@@ -3591,16 +3659,29 @@ impl FactorDbStore {
   </section>
   <section class="panel">
     <h2>7. Recommended Next Nodes</h2>
-    <p class="muted">Follow curated next stops from landmark records across the graph:</p>
+    <p class="muted">Dynamically computed next stops for the most connected anchor records in the graph:</p>
     <table>
       <thead><tr><th>Anchor Node</th><th>Recommended Next</th></tr></thead>
-      <tbody>
-        <tr><td><a href="10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897">RSA-155</a></td><td><a class="pill" href="topics/gnfs">GNFS Topic</a> <a class="pill" href="guides/rsa">RSA Guide</a> <a class="pill" href="timeline">Timeline</a> <a class="pill" href="missions#mission-1">Mission 1: RSA-140</a> <a class="pill" href="compare">QS vs GNFS</a></td></tr>
-        <tr><td><a href="18446744073709551617">F6 (2^64 + 1)</a></td><td><a class="pill" href="topics/pollard-p1">Pollard p - 1 Topic</a> <a class="pill" href="collections/cunningham">Cunningham Collection</a> <a class="pill" href="340282366920938463463374607431768211457">F7 Story</a> <a class="pill" href="missions#mission-3">Mission 3</a></td></tr>
-        <tr><td><a href="10000030000000000000000007000021">CF-32d</a></td><td><a class="pill" href="topics/ecm">ECM Topic</a> <a class="pill" href="guides/ecm">ECM Guide</a> <a class="pill" href="missions#mission-2">Mission 2: ECM vs p - 1</a> <a class="pill" href="compare">Compare</a></td></tr>
-        <tr><td><a href="170141183460469231731687303715884105727">M127</a></td><td><a class="pill" href="topics/mersenne">Mersenne Topic</a> <a class="pill" href="collections/mersenne">Mersenne Collection</a> <a class="pill" href="missions#investigation-m127">Investigation: M127</a> <a class="pill" href="paths#path-primes">Prime Discovery Path</a></td></tr>
-      </tbody>
+      <tbody>{dynamic_rec_rows}</tbody>
     </table>
+  </section>
+  <section class="panel">
+    <h2>8. Top Connected Nodes</h2>
+    <p class="muted">Graph centrality computed live across collections, topics, methods, guides, missions, and stored records:</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;">
+      <div>
+        <h3>Most Important Records</h3>
+        <table><thead><tr><th>Record</th><th>Degree</th></tr></thead><tbody>{top_rec_rows}</tbody></table>
+      </div>
+      <div>
+        <h3>Most Linked Topics</h3>
+        <table><thead><tr><th>Topic</th><th>Degree</th></tr></thead><tbody>{top_topic_rows}</tbody></table>
+      </div>
+      <div>
+        <h3>Most Referenced Methods</h3>
+        <table><thead><tr><th>Method</th><th>References</th></tr></thead><tbody>{top_method_rows}</tbody></table>
+      </div>
+    </div>
   </section>
 </main>
 </body>
@@ -3694,46 +3775,20 @@ impl FactorDbStore {
             )
         };
 
-        let (mission_href, mission_lbl, guide_href, guide_lbl) = match topic.slug {
-            "gnfs" => (
-                "../missions#mission-1",
-                "Mission 1: How Would You Factor RSA-140?",
-                "../guides/gnfs",
-                "GNFS Research Guide",
-            ),
-            "rsa" | "qs" => (
-                "../missions#mission-1",
-                "Mission 1: How Would You Factor RSA-140?",
-                "../guides/rsa",
-                "RSA Research Guide",
-            ),
-            "ecm" | "pollard-p1" => (
-                "../missions#mission-2",
-                "Mission 2: Why Did ECM Replace Pollard p - 1?",
-                "../guides/ecm",
-                "ECM Research Guide",
-            ),
-            "fermat" | "cunningham" => (
-                "../missions#mission-3",
-                "Mission 3: From Euler's F5 to the Cunningham Project",
-                "../guides",
-                "All Research Guides",
-            ),
-            "mersenne" => (
-                "../missions#investigation-m127",
-                "Investigation: Why M127 Was So Important",
-                "../guides",
-                "All Research Guides",
-            ),
-            _ => (
-                "../missions",
-                "Research Missions",
-                "../guides",
-                "All Research Guides",
-            ),
-        };
+        let continue_pills: String = recommend_for_topic(topic)
+            .into_iter()
+            .map(|rec| {
+                format!(
+                    "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                    html_escape(&rec.href),
+                    html_escape(&rec.reason),
+                    html_escape(&rec.label)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
         let continue_exploring_panel = format!(
-            "<section class=\"panel\"><h2>Continue Exploring</h2><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\"><a class=\"pill\" href=\"{guide_href}\">{guide_lbl}</a><a class=\"pill\" href=\"{mission_href}\">{mission_lbl}</a><a class=\"pill\" href=\"../compare\">Compare Methods</a><a class=\"pill\" href=\"../explore/which-algorithm\">Algorithm Wizard</a><a class=\"pill\" href=\"../timeline\">Timeline</a><a class=\"pill\" href=\"../map\">Knowledge Map</a></div></section>"
+            "<section class=\"panel\"><h2>Continue Exploring</h2><p class=\"muted\" style=\"margin-top:0;\">Generated from shared guides, missions, collections, and methods:</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{continue_pills}</div></section>"
         );
         let title = html_escape(topic.title);
         let summary = html_escape(topic.summary);
@@ -4338,68 +4393,21 @@ impl FactorDbStore {
             )
         };
 
-        let mut next_nodes: Vec<(&str, &str)> = Vec::new();
-        match rec.n.as_str() {
-            "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"
-            | "155089812478348440509606754370011861770654545830995430655466945774312632703463465954363335027577729025391453996787414027003501631772186840890795964683"
-            | "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"
-            | "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557" => {
-                next_nodes.push(("GNFS Topic", "topics/gnfs"));
-                next_nodes.push(("RSA Guide", "guides/rsa"));
-                next_nodes.push(("Timeline Milestone", "timeline"));
-                next_nodes.push(("Mission: RSA-140", "missions#mission-1"));
-                next_nodes.push(("Compare: QS vs GNFS", "compare"));
-            }
-            "18446744073709551617" => {
-                next_nodes.push(("Pollard p - 1 Topic", "topics/pollard-p1"));
-                next_nodes.push(("Cunningham Collection", "collections/cunningham"));
-                next_nodes.push(("F7 Story", "340282366920938463463374607431768211457"));
-                next_nodes.push(("Mission: Euler -> Cunningham", "missions#mission-3"));
-            }
-            "170141183460469231731687303715884105727" => {
-                next_nodes.push(("Mersenne Topic", "topics/mersenne"));
-                next_nodes.push(("Investigation: M127", "missions#investigation-m127"));
-                next_nodes.push(("Prime Discovery Path", "paths#path-primes"));
-                next_nodes.push(("Timeline: 1876 Milestone", "timeline"));
-            }
-            "10000030000000000000000007000021" => {
-                next_nodes.push(("ECM Topic", "topics/ecm"));
-                next_nodes.push(("ECM Guide", "guides/ecm"));
-                next_nodes.push(("Mission: ECM vs p - 1", "missions#mission-2"));
-                next_nodes.push(("Compare: p - 1 vs ECM", "compare"));
-            }
-            _ => {
-                if res.collections.iter().any(|c| c == "rsa") {
-                    next_nodes.push(("RSA Topic", "topics/rsa"));
-                    next_nodes.push(("RSA Guide", "guides/rsa"));
-                    next_nodes.push(("Compare: QS vs GNFS", "compare"));
-                } else if res.collections.iter().any(|c| c == "cunningham" || c == "fermat") {
-                    next_nodes.push(("Cunningham Collection", "collections/cunningham"));
-                    next_nodes.push(("Fermat Topic", "topics/fermat"));
-                    next_nodes.push(("Mission: Euler -> Cunningham", "missions#mission-3"));
-                } else if res.collections.iter().any(|c| c == "mersenne") {
-                    next_nodes.push(("Mersenne Topic", "topics/mersenne"));
-                    next_nodes.push(("Prime Discovery Path", "paths#path-primes"));
-                } else {
-                    next_nodes.push(("Algorithm Wizard", "explore/which-algorithm"));
-                    next_nodes.push(("Exploration Paths", "paths"));
-                }
-            }
-        }
-        next_nodes.push(("Knowledge Map", "map"));
+        let next_nodes = recommend_for_record(&res);
         let next_pills: String = next_nodes
             .iter()
-            .map(|(lbl, href)| {
+            .map(|rec| {
                 format!(
-                    "<a class=\"pill\" href=\"{}\">{}</a>",
-                    html_escape(href),
-                    html_escape(lbl)
+                    "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                    html_escape(&rec.href),
+                    html_escape(&rec.reason),
+                    html_escape(&rec.label)
                 )
             })
             .collect::<Vec<_>>()
             .join(" ");
         let recommended_next_panel = format!(
-            "<section class=\"panel\"><h2>Recommended Next</h2><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></section>"
+            "<section class=\"panel\"><h2>Recommended Next</h2><p class=\"muted\" style=\"margin-top:0;\">Dynamically scored from shared collections, topics, methods, guides, and missions:</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></section>"
         );
 
         Ok(format!(
@@ -4889,6 +4897,585 @@ const RESEARCH_GUIDES: &[ResearchGuideDef] = &[
         advanced_reading: "Explore Lenstra & Lenstra (1993), The Development of the Number Field Sieve, and Crandall & Pomerance Ch. 6.",
     },
 ];
+
+struct MissionDef {
+    id: &'static str,
+    title: &'static str,
+    badge: &'static str,
+    context: &'static str,
+    records: &'static [(&'static str, &'static str)],
+    topics: &'static [(&'static str, &'static str)],
+    challenge: &'static str,
+    answer: &'static str,
+}
+
+const MISSIONS: &[MissionDef] = &[
+    MissionDef {
+        id: "mission-1",
+        title: "Mission 1: How Would You Factor RSA-140?",
+        badge: "Mission 1 of 3",
+        context: "RSA-140 is a balanced 140-digit (463-bit) RSA Challenge semiprime factored in February 1999. Trace why Pollard Rho, Pollard p - 1, ECM, and even MPQS are outmatched here, and why GNFS won.",
+        records: &[
+            ("RSA-140", "21290246318258757547497882016271517497806703963277216278233383215381949984056495911366573853021918316783107387995317230889569230873441936471"),
+            ("RSA-130", "1807082088687404805951656164405905566278102516769401349170127021450056662540244048387341127590812303371781887966563182013214880557"),
+            ("RSA-155", "10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897"),
+        ],
+        topics: &[
+            ("Topic: GNFS", "topics/gnfs"),
+            ("Guide: GNFS", "guides/gnfs"),
+            ("Compare: QS vs GNFS", "compare"),
+            ("Collection: RSA", "collections/rsa"),
+            ("Timeline", "timeline"),
+        ],
+        challenge: "Why did GNFS defeat both ECM and MPQS on RSA-140?",
+        answer: "Both prime factors of RSA-140 are 70 digits long (too large for ECM, which scales with the smallest factor p) and 140 digits sits well past the ~110-120 digit crossover where GNFS's L_n[1/3, c] complexity overtakes MPQS's L_n[1/2, 1].",
+    },
+    MissionDef {
+        id: "mission-2",
+        title: "Mission 2: Why Did ECM Replace Pollard p - 1 for Medium Factors?",
+        badge: "Mission 2 of 3",
+        context: "Pollard's p - 1 (1974) splits F6 instantaneously, yet fails on most composites with 20-to-60-digit factors. Investigate how Hendrik Lenstra's 1985 Elliptic Curve Method solved that single-group limitation.",
+        records: &[
+            ("CF-32d", "10000030000000000000000007000021"),
+            ("F6", "18446744073709551617"),
+            ("M67", "147573952589676412927"),
+        ],
+        topics: &[
+            ("Topic: Pollard p - 1", "topics/pollard-p1"),
+            ("Topic: ECM", "topics/ecm"),
+            ("Guide: ECM", "guides/ecm"),
+            ("Compare: p - 1 vs ECM", "compare"),
+        ],
+        challenge: "What fundamental constraint traps Pollard p - 1 that ECM escapes?",
+        answer: "Pollard p - 1 works in the fixed group (Z/pZ)* of order p - 1: if p - 1 has a large prime factor, increasing B1 fails. ECM samples random elliptic curves E(F_p) whose group orders vary across [p + 1 - 2*sqrt(p), p + 1 + 2*sqrt(p)], giving repeated independent chances at smoothness.",
+    },
+    MissionDef {
+        id: "mission-3",
+        title: "Mission 3: From Euler's F5 to the Cunningham Project",
+        badge: "Mission 3 of 3",
+        context: "Follow the three-century arc from Leonhard Euler's 1732 modular-divisor proof on F5 = 2^32 + 1 through Landry's F6 (1880), Morrison & Brillhart's CFRAC on F7 (1970), and modern Cunningham lifecycle tracking.",
+        records: &[
+            ("F5", "4294967297"),
+            ("F6", "18446744073709551617"),
+            ("F7", "340282366920938463463374607431768211457"),
+            ("10^12 + 1", "1000000000001"),
+        ],
+        topics: &[
+            ("Topic: Fermat", "topics/fermat"),
+            ("Collection: Fermat", "collections/fermat"),
+            ("Collection: Cunningham", "collections/cunningham"),
+            ("Timeline", "timeline"),
+        ],
+        challenge: "How does the Cunningham collection demonstrate every FactorDB lifecycle state in one place?",
+        answer: "Cunningham entries span proven primes P (2^61 - 1), probable primes PRP (2^89 - 1), partially factored composites CF (10^12 + 1 with factor 73 and an 11-digit cofactor), and fully factored entries FF (F6 = 274177 × 67280421310721).",
+    },
+];
+
+struct TopConnectedNodes {
+    records: Vec<(String, String, usize)>,
+    topics: Vec<(String, String, usize)>,
+    methods: Vec<(String, usize)>,
+}
+
+struct GraphRec {
+    score: usize,
+    label: String,
+    href: String,
+    reason: String,
+}
+
+fn topic_pill_label(slug: &str, title: &str) -> String {
+    match slug {
+        "gnfs" => "GNFS Topic".to_string(),
+        "rsa" => "RSA Topic".to_string(),
+        "ecm" => "ECM Topic".to_string(),
+        "pollard-p1" => "Pollard p - 1 Topic".to_string(),
+        "pollard" => "Pollard Rho Topic".to_string(),
+        "qs" => "QS Topic".to_string(),
+        "dixon" => "Dixon Topic".to_string(),
+        "squfof" => "SQUFOF Topic".to_string(),
+        "fermat" => "Fermat Topic".to_string(),
+        "mersenne" => "Mersenne Topic".to_string(),
+        "cunningham" => "Cunningham Topic".to_string(),
+        _ => format!("{title} Topic"),
+    }
+}
+
+fn collection_pill_label(slug: &str, title: &str) -> String {
+    match slug {
+        "rsa" => "RSA Collection".to_string(),
+        "cunningham" => "Cunningham Collection".to_string(),
+        "fermat" => "Fermat Collection".to_string(),
+        "mersenne" => "Mersenne Collection".to_string(),
+        _ => title.to_string(),
+    }
+}
+
+fn guide_pill_label(slug: &str, title: &str) -> String {
+    match slug {
+        "rsa" => "RSA Research Guide".to_string(),
+        "ecm" => "ECM Research Guide".to_string(),
+        "gnfs" => "GNFS Research Guide".to_string(),
+        _ => title.to_string(),
+    }
+}
+
+fn mission_short_label(m: &MissionDef) -> String {
+    match m.id {
+        "mission-1" => "Mission: RSA-140".to_string(),
+        "mission-2" => "Mission: ECM vs p - 1".to_string(),
+        "mission-3" => "Mission: Euler -> Cunningham".to_string(),
+        _ => m.title.to_string(),
+    }
+}
+
+fn push_unique_rec(out: &mut Vec<GraphRec>, rec: GraphRec) {
+    if let Some(existing) = out.iter_mut().find(|r| r.href == rec.href) {
+        if rec.score > existing.score {
+            *existing = rec;
+        }
+    } else {
+        out.push(rec);
+    }
+}
+
+fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
+    let n = res.record.n.as_str();
+    let rec_methods: std::collections::HashSet<&str> = res
+        .record
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            RecordEvent::FactorDiscovered { method, .. } => Some(method.as_str()),
+            _ => None,
+        })
+        .chain(res.record.history.iter().map(|h| h.method.as_str()))
+        .collect();
+
+    let mut recs: Vec<GraphRec> = Vec::new();
+    let mut matched_topics: Vec<&'static str> = Vec::new();
+
+    for t in TOPIC_DEFS {
+        let mut score = 0usize;
+        let mut reasons: Vec<&str> = Vec::new();
+        if t.records.iter().any(|(_, rn)| *rn == n) {
+            score += 5;
+            reasons.push("featured record");
+        }
+        if t.collections
+            .iter()
+            .any(|tc| res.collections.iter().any(|rc| rc == tc))
+        {
+            score += 2;
+            reasons.push("shared collection");
+        }
+        if t.methods.iter().any(|tm| rec_methods.contains(tm)) {
+            score += 2;
+            reasons.push("shared method");
+        }
+        if score > 0 {
+            matched_topics.push(t.slug);
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: topic_pill_label(t.slug, t.title),
+                    href: format!("topics/{}", t.slug),
+                    reason: reasons.join(" + "),
+                },
+            );
+        }
+    }
+
+    for g in RESEARCH_GUIDES {
+        let mut score = 0usize;
+        let mut reasons: Vec<&str> = Vec::new();
+        if g.records.iter().any(|(_, rn, _)| *rn == n) {
+            score += 4;
+            reasons.push("mentioned in guide");
+        }
+        if g.concepts.iter().any(|(_, href)| {
+            res.collections
+                .iter()
+                .any(|c| href.ends_with(&format!("/{c}")))
+                || matched_topics
+                    .iter()
+                    .any(|ts| href.ends_with(&format!("/{ts}")))
+        }) {
+            score += 2;
+            reasons.push("related guide");
+        }
+        if score > 0 {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: guide_pill_label(g.slug, g.title),
+                    href: format!("guides/{}", g.slug),
+                    reason: reasons.join(" + "),
+                },
+            );
+        }
+    }
+
+    for c in COLLECTIONS {
+        let mut score = 0usize;
+        if c.entries.iter().any(|(_, en, _)| *en == n) {
+            score += 4;
+        } else if res.collections.iter().any(|rc| rc == c.slug) {
+            score += 3;
+        }
+        if score > 0 {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: collection_pill_label(c.slug, c.title),
+                    href: format!("collections/{}", c.slug),
+                    reason: "shared collection".to_string(),
+                },
+            );
+        }
+    }
+
+    for m in MISSIONS {
+        let mut score = 0usize;
+        let mut reasons: Vec<&str> = Vec::new();
+        if m.records.iter().any(|(_, mn)| *mn == n) {
+            score += 4;
+            reasons.push("shared mission");
+        }
+        if m.topics.iter().any(|(_, href)| {
+            matched_topics
+                .iter()
+                .any(|ts| href.ends_with(&format!("/{ts}")))
+                || res
+                    .collections
+                    .iter()
+                    .any(|c| href.ends_with(&format!("/{c}")))
+        }) {
+            score += 2;
+            reasons.push("related mission");
+        }
+        if score > 0 {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: mission_short_label(m),
+                    href: format!("missions#{}", m.id),
+                    reason: reasons.join(" + "),
+                },
+            );
+        }
+    }
+
+    if rec_methods.contains("gnfs") || matched_topics.iter().any(|t| *t == "gnfs" || *t == "qs") {
+        push_unique_rec(
+            &mut recs,
+            GraphRec {
+                score: 3,
+                label: "Compare: QS vs GNFS".to_string(),
+                href: "compare".to_string(),
+                reason: "method comparison".to_string(),
+            },
+        );
+    } else if rec_methods.contains("ecm")
+        || rec_methods.contains("pm1")
+        || matched_topics
+            .iter()
+            .any(|t| *t == "ecm" || *t == "pollard-p1")
+    {
+        push_unique_rec(
+            &mut recs,
+            GraphRec {
+                score: 3,
+                label: "Compare: p - 1 vs ECM".to_string(),
+                href: "compare".to_string(),
+                reason: "method comparison".to_string(),
+            },
+        );
+    }
+
+    if RECORD_ESSAYS.iter().any(|(sn, _, _)| *sn == n)
+        || MISSIONS
+            .iter()
+            .any(|m| m.records.iter().any(|(_, mn)| *mn == n))
+    {
+        push_unique_rec(
+            &mut recs,
+            GraphRec {
+                score: 3,
+                label: "Timeline Milestone".to_string(),
+                href: "timeline".to_string(),
+                reason: "historical milestone".to_string(),
+            },
+        );
+    }
+
+    if recs.is_empty()
+        || matches!(
+            res.record.status,
+            Status::Composite | Status::CompositeFactored
+        )
+    {
+        push_unique_rec(
+            &mut recs,
+            GraphRec {
+                score: 2,
+                label: "Algorithm Wizard".to_string(),
+                href: "explore/which-algorithm".to_string(),
+                reason: "interactive method selection".to_string(),
+            },
+        );
+    }
+
+    recs.sort_by(|a, b| {
+        std::cmp::Reverse(a.score)
+            .cmp(&std::cmp::Reverse(b.score))
+            .then_with(|| a.label.cmp(&b.label))
+    });
+    recs.truncate(6);
+    push_unique_rec(
+        &mut recs,
+        GraphRec {
+            score: 1,
+            label: "Knowledge Map".to_string(),
+            href: "map".to_string(),
+            reason: "knowledge graph hub".to_string(),
+        },
+    );
+    recs
+}
+
+fn recommend_for_topic(topic: &TopicDef) -> Vec<GraphRec> {
+    let mut recs: Vec<GraphRec> = Vec::new();
+    let topic_suffix = format!("/{}", topic.slug);
+
+    for g in RESEARCH_GUIDES {
+        let mut score = 0usize;
+        if g.concepts
+            .iter()
+            .any(|(_, href)| href.ends_with(&topic_suffix))
+        {
+            score += 5;
+        }
+        if g.concepts.iter().any(|(_, href)| {
+            topic
+                .collections
+                .iter()
+                .any(|c| href.ends_with(&format!("/{c}")))
+        }) {
+            score += 3;
+        }
+        if g.records
+            .iter()
+            .any(|(_, rn, _)| topic.records.iter().any(|(_, trn)| trn == rn))
+        {
+            score += 2;
+        }
+        if score > 0 {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: guide_pill_label(g.slug, g.title),
+                    href: format!("../guides/{}", g.slug),
+                    reason: "matching research guide".to_string(),
+                },
+            );
+        }
+    }
+
+    for m in MISSIONS {
+        let mut score = 0usize;
+        if m.topics
+            .iter()
+            .any(|(_, href)| href.ends_with(&topic_suffix))
+        {
+            score += 4;
+        }
+        if m.topics.iter().any(|(_, href)| {
+            topic
+                .collections
+                .iter()
+                .any(|c| href.ends_with(&format!("/{c}")))
+        }) {
+            score += 2;
+        }
+        if m.records
+            .iter()
+            .any(|(_, mn)| topic.records.iter().any(|(_, trn)| trn == mn))
+        {
+            score += 2;
+        }
+        if score > 0 {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: m.title.to_string(),
+                    href: format!("../missions#{}", m.id),
+                    reason: "shared topic or records".to_string(),
+                },
+            );
+        }
+    }
+
+    for c_slug in topic.collections {
+        if let Some(col) = COLLECTIONS.iter().find(|c| c.slug == *c_slug) {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score: 3,
+                    label: collection_pill_label(col.slug, col.title),
+                    href: format!("../collections/{}", col.slug),
+                    reason: "linked collection".to_string(),
+                },
+            );
+        }
+    }
+
+    recs.sort_by(|a, b| {
+        std::cmp::Reverse(a.score)
+            .cmp(&std::cmp::Reverse(b.score))
+            .then_with(|| a.label.cmp(&b.label))
+    });
+    recs.truncate(5);
+
+    for (label, href, reason) in [
+        ("Compare Methods", "../compare", "side-by-side comparison"),
+        (
+            "Algorithm Wizard",
+            "../explore/which-algorithm",
+            "interactive selection",
+        ),
+        ("Timeline", "../timeline", "historical milestones"),
+        ("Knowledge Map", "../map", "knowledge graph hub"),
+    ] {
+        push_unique_rec(
+            &mut recs,
+            GraphRec {
+                score: 1,
+                label: label.to_string(),
+                href: href.to_string(),
+                reason: reason.to_string(),
+            },
+        );
+    }
+    recs
+}
+
+fn recommend_for_mission(mission: &MissionDef, idx: usize) -> Vec<GraphRec> {
+    let mut recs: Vec<GraphRec> = Vec::new();
+
+    for g in RESEARCH_GUIDES {
+        let mut score = 0usize;
+        if g.concepts.iter().any(|(_, href)| {
+            let tail = href.rsplit('/').next().unwrap_or("");
+            mission
+                .topics
+                .iter()
+                .any(|(_, mt)| mt.rsplit('/').next().unwrap_or("") == tail)
+        }) {
+            score += 4;
+        }
+        if g.records
+            .iter()
+            .any(|(_, rn, _)| mission.records.iter().any(|(_, mn)| mn == rn))
+        {
+            score += 3;
+        }
+        if score > 0 {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: guide_pill_label(g.slug, g.title),
+                    href: format!("guides/{}", g.slug),
+                    reason: "shared mission concepts or records".to_string(),
+                },
+            );
+        }
+    }
+
+    for t in TOPIC_DEFS {
+        let suffix = format!("/{}", t.slug);
+        let mut score = 0usize;
+        if mission
+            .topics
+            .iter()
+            .any(|(_, href)| href.ends_with(&suffix))
+        {
+            score += 3;
+        }
+        if t.records
+            .iter()
+            .any(|(_, rn)| mission.records.iter().any(|(_, mn)| mn == rn))
+        {
+            score += 2;
+        }
+        if score > 0 {
+            push_unique_rec(
+                &mut recs,
+                GraphRec {
+                    score,
+                    label: topic_pill_label(t.slug, t.title),
+                    href: format!("topics/{}", t.slug),
+                    reason: "related topic".to_string(),
+                },
+            );
+        }
+    }
+
+    recs.sort_by(|a, b| {
+        std::cmp::Reverse(a.score)
+            .cmp(&std::cmp::Reverse(b.score))
+            .then_with(|| a.label.cmp(&b.label))
+    });
+    recs.truncate(4);
+
+    if let Some(next_m) = MISSIONS.get(idx + 1) {
+        push_unique_rec(
+            &mut recs,
+            GraphRec {
+                score: 10,
+                label: format!("Next: {} ↓", mission_short_label(next_m)),
+                href: format!("#{}", next_m.id),
+                reason: "next mission in sequence".to_string(),
+            },
+        );
+    } else {
+        push_unique_rec(
+            &mut recs,
+            GraphRec {
+                score: 10,
+                label: "Guided Investigation ↓".to_string(),
+                href: "#investigation-m127".to_string(),
+                reason: "next investigation".to_string(),
+            },
+        );
+    }
+    push_unique_rec(
+        &mut recs,
+        GraphRec {
+            score: 1,
+            label: "Compare Methods".to_string(),
+            href: "compare".to_string(),
+            reason: "side-by-side comparison".to_string(),
+        },
+    );
+    push_unique_rec(
+        &mut recs,
+        GraphRec {
+            score: 1,
+            label: "Knowledge Map".to_string(),
+            href: "map".to_string(),
+            reason: "knowledge graph hub".to_string(),
+        },
+    );
+    recs
+}
 
 struct TopicDef {
     slug: &'static str,
@@ -5665,9 +6252,17 @@ mod tests {
         assert!(map_html.contains("5. Path Overlay"));
         assert!(map_html.contains("6. Topic &rarr; Method &rarr; Record Relationships"));
         assert!(map_html.contains("7. Recommended Next Nodes"));
+        assert!(map_html.contains("8. Top Connected Nodes"));
+        assert!(map_html.contains("Most Important Records"));
+        assert!(map_html.contains("Most Linked Topics"));
+        assert!(map_html.contains("Most Referenced Methods"));
         assert!(missions_html.contains("Recommended Follow-ups:"));
+        assert!(missions_html.contains("Next: Mission: ECM vs p - 1"));
         assert!(gnfs_topic.contains("Continue Exploring"));
         assert!(gnfs_topic.contains("GNFS Research Guide"));
+        assert!(
+            gnfs_topic.contains("Generated from shared guides, missions, collections, and methods")
+        );
         let rsa155_html = store
             .render_record_html("10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897")
             .unwrap();
