@@ -88,7 +88,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
