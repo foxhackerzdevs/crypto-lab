@@ -1,5 +1,7 @@
 # crypto-lab
 
+[![CI](https://github.com/foxhackerzdevs/crypto-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/foxhackerzdevs/crypto-lab/actions/workflows/ci.yml)
+
 A self-hosted Rust computational number theory, cryptography, and FactorDB learning platform (FoxMath algorithms, persistent factorizations, collections, topics, historical timelines, comparisons, and guided exploration). Designed to run alongside `lab-api` on EC2 without an external database, queue, or container stack.
 
 ## Architecture
@@ -70,7 +72,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/explore/which-algorithm`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/explore/which-algorithm`, `/explore/recommend`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -946,10 +948,29 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
   - `/factordb/timeline` — Historical Breakthroughs Timeline (`1732 F5` → `2004 RSA-150`)
   - `/factordb/compare` — Side-by-Side Algorithm Comparisons (`Rho vs p−1`, `p−1 vs ECM`, `Dixon vs QS`, `QS vs GNFS`)
   - `/factordb/explore/which-algorithm` — Zero-JS Algorithm Selection Wizard
+  - `/factordb/explore/recommend` — Contextual graph recommendations with adaptive scoring
   - `/factordb/guides` & `/factordb/guides/:slug` — Guided Research Paths (`rsa`, `ecm`, `gnfs`)
   - `/factordb/missions` — Research Missions (`RSA-140`, `ECM vs p−1`, `Euler -> Cunningham`) & `M127` Guided Investigation
   - `/factordb/paths` — Curated Exploration Paths (`Cryptography`, `Factorization`, `Prime Discovery`, `Fermat & Cunningham`)
   - `/factordb/map` — Central Knowledge Map across collections, topics, methods, records, and learning journeys
+
+### Release Verification
+
+The current release is `0.23.0` and includes Phase 9.1 Research Workspaces:
+
+```bash
+cargo fmt -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --release
+```
+
+The workspace implementation is covered by 75 Rust tests. Live public routes should respond successfully at:
+
+- `/crypto-api/factordb/workspaces`
+- `/crypto-api/factordb/workspaces/gnfs`
+- `/crypto-api/factordb/workspaces/ecm`
+- `/crypto-api/factordb/workspaces/rsa`
 
 ### Snapshot Persistence
 
@@ -1014,7 +1035,7 @@ location /crypto-api/v1/math/ {
 }
 
 # Public FactorDB read endpoints and educational HTML routes; submit & improve require auth_basic below
-location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|explore/which-algorithm|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
+location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|workspaces(/[a-zA-Z0-9_-]+)?|explore/(which-algorithm|recommend)|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
     rewrite ^/crypto-api(/.*)$ $1 break;
     proxy_pass http://127.0.0.1:8089;
 
