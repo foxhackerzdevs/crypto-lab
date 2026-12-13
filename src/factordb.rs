@@ -3462,12 +3462,18 @@ impl FactorDbStore {
         )
     }
 
-    pub fn render_explore_journey_html(&self, interest: &str, depth: &str) -> String {
+    pub fn render_explore_journey_html(
+        &self,
+        interest: &str,
+        depth: &str,
+        difficulty: &str,
+    ) -> String {
         #[derive(Clone, Copy)]
         enum JourneyNode {
             Track(&'static str),
             Topic(&'static str),
             Collection(&'static str),
+            Guide(&'static str),
             Record(&'static str),
             Mission(&'static str),
             M127Investigation,
@@ -3521,6 +3527,14 @@ impl FactorDbStore {
                         "Collection",
                         collection_pill_label(collection.slug, collection.title),
                         format!("../collections/{slug}"),
+                    )
+                }
+                JourneyNode::Guide(slug) => {
+                    let guide = RESEARCH_GUIDES.iter().find(|guide| guide.slug == slug)?;
+                    (
+                        "Research guide",
+                        guide_pill_label(guide.slug, guide.title),
+                        format!("../guides/{slug}"),
                     )
                 }
                 JourneyNode::Record(label) => {
@@ -3658,6 +3672,74 @@ impl FactorDbStore {
                 why: "Explore the wider prime, method, and record connections.",
             },
         ];
+        const CRYPTO_BEGINNER_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Track("foundations"),
+                why: "Start with the accessible number-theory and factoring foundations.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("rsa"),
+                why: "Understand the semiprime idea behind RSA.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Collection("rsa"),
+                why: "Browse the RSA Challenge from its earliest benchmarks.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("RSA-100"),
+                why: "Open the first 100-digit challenge record.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Wizard,
+                why: "Use the algorithm wizard to explore a guided method choice.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Guide("rsa"),
+                why: "Use the RSA research guide for additional context.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("RSA-110"),
+                why: "Continue with the next RSA Challenge benchmark.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Map,
+                why: "Explore the connected topics and records when ready.",
+            },
+        ];
+        const CRYPTO_ADVANCED_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Record("RSA-129"),
+                why: "Begin at the final major MPQS-era RSA Challenge record.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Mission("mission-1"),
+                why: "Analyze the algorithm choice behind RSA-140.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("gnfs"),
+                why: "Trace the GNFS crossover and its asymptotic advantage.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Compare("qs-vs-gnfs"),
+                why: "Compare QS and GNFS at their practical crossover.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("RSA-155"),
+                why: "Inspect the 512-bit GNFS landmark.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Guide("gnfs"),
+                why: "Read the GNFS research guide for deeper algorithm details.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Track("rsa-gnfs"),
+                why: "Continue into the advanced RSA and GNFS curriculum.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Map,
+                why: "Explore the full graph of related methods and records.",
+            },
+        ];
         const FACTORIZATION_STEPS: &[JourneyStepSpec] = &[
             JourneyStepSpec {
                 node: JourneyNode::Wizard,
@@ -3730,6 +3812,70 @@ impl FactorDbStore {
                 why: "Extend the comparison to the QS-to-GNFS crossover.",
             },
         ];
+        const FACTORIZATION_BEGINNER_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Track("foundations"),
+                why: "Establish the basic concepts before comparing methods.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Wizard,
+                why: "Use input size and factor hints to choose a starting method.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("pollard"),
+                why: "Start with Pollard Rho's cycle-based method.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("pollard-p1"),
+                why: "Explore the p - 1 method's smoothness intuition.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("ecm"),
+                why: "See how ECM generalizes the smoothness idea.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Mission("mission-2"),
+                why: "Apply the comparison to medium-size factors.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Track("factorization"),
+                why: "Continue through the guided factorization curriculum.",
+            },
+        ];
+        const FACTORIZATION_ADVANCED_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Track("factorization"),
+                why: "Start with the advanced factorization curriculum.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("ecm"),
+                why: "Review output-sensitive factor discovery with ECM.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Compare("pm1-vs-ecm"),
+                why: "Compare ECM with Pollard p - 1's fixed-group limitation.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Mission("mission-2"),
+                why: "Apply the comparison to medium-factor discovery.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("gnfs"),
+                why: "Move from factor-size-sensitive ECM to large-input sieving.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Compare("qs-vs-gnfs"),
+                why: "Compare the leading classical sieve approaches.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("RSA-155"),
+                why: "Inspect a landmark record factored with GNFS.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Map,
+                why: "Explore the full graph of connected algorithms and records.",
+            },
+        ];
         const NUMBER_THEORY_STEPS: &[JourneyStepSpec] = &[
             JourneyStepSpec {
                 node: JourneyNode::Track("foundations"),
@@ -3783,40 +3929,63 @@ impl FactorDbStore {
             "quick" | "standard" | "deep" => depth.trim().to_ascii_lowercase(),
             _ => "standard".to_string(),
         };
+        let depth_default_difficulty = match norm_depth.as_str() {
+            "quick" => "beginner",
+            "deep" => "advanced",
+            _ => "intermediate",
+        };
+        let difficulty_omitted = difficulty.trim().is_empty();
+        let norm_difficulty = match difficulty.trim().to_ascii_lowercase().as_str() {
+            "" => depth_default_difficulty.to_string(),
+            "beginner" | "intermediate" | "advanced" => difficulty.trim().to_ascii_lowercase(),
+            _ => "intermediate".to_string(),
+        };
         let depth_label = match norm_depth.as_str() {
             "quick" => "Quick Tour",
             "deep" => "Deep Dive",
             _ => "Standard Journey",
         };
+        let difficulty_label = track_level_label(&norm_difficulty);
         let duration = match norm_depth.as_str() {
             "quick" => "~15 minutes",
             "deep" => "2+ hours",
             _ => "~45 minutes",
         };
-        let track_level = match norm_depth.as_str() {
-            "quick" => "beginner",
-            "deep" => "advanced",
-            _ => "intermediate",
-        };
+        let track_level = norm_difficulty.as_str();
         let interest_label = match norm_interest.as_str() {
             "factorization" => "Factorization Algorithms",
             "primes" => "Prime Discovery",
             "number-theory" => "Number Theory",
             _ => "Cryptography",
         };
-        let (profile, topic_slugs): (&[JourneyStepSpec], &[&str]) = match norm_interest.as_str() {
-            "factorization" if norm_depth == "deep" => (
-                FACTORIZATION_DEEP_STEPS,
-                &["pollard", "pollard-p1", "ecm", "gnfs"],
-            ),
-            "factorization" => (
-                FACTORIZATION_STEPS,
-                &["pollard", "pollard-p1", "ecm", "gnfs"],
-            ),
-            "primes" => (PRIME_STEPS, &["mersenne"]),
-            "number-theory" => (NUMBER_THEORY_STEPS, &["fermat", "mersenne"]),
-            _ => (CRYPTO_STEPS, &["rsa", "gnfs"]),
-        };
+        let (profile, topic_slugs): (&[JourneyStepSpec], &[&str]) =
+            match (norm_interest.as_str(), norm_difficulty.as_str()) {
+                ("cryptography", "beginner") => (CRYPTO_BEGINNER_STEPS, &["rsa", "gnfs"]),
+                ("cryptography", "advanced") => (CRYPTO_ADVANCED_STEPS, &["rsa", "gnfs"]),
+                ("factorization", "beginner") => (
+                    FACTORIZATION_BEGINNER_STEPS,
+                    &["pollard", "pollard-p1", "ecm"],
+                ),
+                ("factorization", "advanced") if norm_depth == "deep" && difficulty_omitted => (
+                    FACTORIZATION_DEEP_STEPS,
+                    &["pollard", "pollard-p1", "ecm", "gnfs"],
+                ),
+                ("factorization", "advanced") => (
+                    FACTORIZATION_ADVANCED_STEPS,
+                    &["ecm", "gnfs", "qs", "pollard-p1"],
+                ),
+                ("factorization", _) if norm_depth == "deep" => (
+                    FACTORIZATION_DEEP_STEPS,
+                    &["pollard", "pollard-p1", "ecm", "gnfs"],
+                ),
+                ("factorization", _) => (
+                    FACTORIZATION_STEPS,
+                    &["pollard", "pollard-p1", "ecm", "gnfs"],
+                ),
+                ("primes", _) => (PRIME_STEPS, &["mersenne"]),
+                ("number-theory", _) => (NUMBER_THEORY_STEPS, &["fermat", "mersenne"]),
+                _ => (CRYPTO_STEPS, &["rsa", "gnfs"]),
+            };
         let step_limit = match norm_depth.as_str() {
             "quick" => 4,
             "standard" => 7,
@@ -3837,13 +4006,17 @@ impl FactorDbStore {
                 .iter()
                 .find(|topic| topic.slug == *slug)
                 .expect("journey interest must reference a registered graph topic");
-            for recommendation in recommend_for_topic(topic) {
+            for mut recommendation in recommend_for_topic_at_level(topic, &norm_difficulty) {
+                if strip_level_fit_contribution(&mut recommendation, &norm_difficulty) {
+                    continue;
+                }
                 push_workspace_rec(&mut graph_recommendations, recommendation);
             }
         }
+        apply_level_fit(&mut graph_recommendations, &norm_difficulty, "../");
         graph_recommendations
             .sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.label.cmp(&b.label)));
-        graph_recommendations.truncate(3);
+        graph_recommendations = select_level_fit_recommendations(&graph_recommendations, 3);
 
         let step_rows = steps
             .iter()
@@ -3880,10 +4053,13 @@ impl FactorDbStore {
                 ""
             }
         };
-        let bookmark_href = format!("journey?interest={}&depth={}", norm_interest, norm_depth);
+        let bookmark_href = format!(
+            "journey?interest={}&depth={}&difficulty={}",
+            norm_interest, norm_depth, norm_difficulty
+        );
         let bookmark_path = format!(
-            "/factordb/explore/journey?interest={}&depth={}",
-            norm_interest, norm_depth
+            "/factordb/explore/journey?interest={}&depth={}&difficulty={}",
+            norm_interest, norm_depth, norm_difficulty
         );
 
         format!(
@@ -3892,7 +4068,7 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Personalized Exploration Journeys — FactorDB</title>
+<title>Personalized Exploration Journeys, FactorDB</title>
 <style>{FACTORDB_CSS}
 .journey-steps {{ margin: 0; padding-left: 1.65rem; }}
 .journey-step {{ padding: 0.7rem 0.45rem; border-bottom: 1px solid var(--border); }}
@@ -3905,7 +4081,7 @@ impl FactorDbStore {
   .journey-page .top {{ display: block; }}
   .journey-page .workspace-header-links {{ margin-top: 0.75rem; }}
 }}
-</style>
+</style>{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
 <main class="wrap journey-page">
@@ -3913,7 +4089,7 @@ impl FactorDbStore {
     <div>
       <a class="muted" href="../../factordb">&larr; FactorDB Index</a>
       <h1>Personalized Exploration Journeys</h1>
-      <p class="muted">Choose an interest and a time budget to build a shareable route through FactorDB's connected learning content.</p>
+      <p class="muted">Choose an interest, time budget, and difficulty to build a shareable route through FactorDB's connected learning content.</p>
     </div>
     <nav class="workspace-header-links" aria-label="Related FactorDB pages">
       <a class="pill" href="../map">Knowledge Map</a>
@@ -3944,6 +4120,14 @@ impl FactorDbStore {
             <option value="deep"{}>Deep Dive</option>
           </select>
         </label>
+        <label>
+          <span class="label">Difficulty</span>
+          <select name="difficulty">
+            <option value="beginner"{}>Beginner</option>
+            <option value="intermediate"{}>Intermediate</option>
+            <option value="advanced"{}>Advanced</option>
+          </select>
+        </label>
       </div>
       <div style="margin-top:0.9rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
         <button type="submit">Build journey</button>
@@ -3963,8 +4147,8 @@ impl FactorDbStore {
 
   <section class="panel">
     <h2>Why this journey?</h2>
-    <p>Built for <strong>{}</strong> at <strong>{}</strong> depth. The ordered stops use the existing topic, collection, record, mission, track, and timeline relationships to move from foundations to connected examples.</p>
-    <p class="muted">Related destinations are ranked from the FactorDB knowledge graph for the selected interest:</p>
+    <p>Built for <strong>{}</strong> at <strong>{}</strong> depth and <strong>{}</strong> difficulty. Route ordering and linked tracks use that difficulty; matching follow-ups receive a +3 Level Fit bonus.</p>
+    <p class="muted">Related destinations are graph-ranked for the selected interest and difficulty:</p>
     <ul class="workspace-recommendations">{}</ul>
   </section>
 
@@ -3983,12 +4167,16 @@ impl FactorDbStore {
             selected(&norm_depth, "quick"),
             selected(&norm_depth, "standard"),
             selected(&norm_depth, "deep"),
+            selected(&norm_difficulty, "beginner"),
+            selected(&norm_difficulty, "intermediate"),
+            selected(&norm_difficulty, "advanced"),
             html_escape(&format!("{interest_label} · {depth_label}")),
             html_escape(duration),
             html_escape(interest_label),
             step_rows,
             html_escape(interest_label),
             html_escape(depth_label),
+            html_escape(difficulty_label),
             graph_rows,
             html_escape(&bookmark_href),
             html_escape(&bookmark_path),
@@ -4142,6 +4330,11 @@ impl FactorDbStore {
     }
 
     pub fn render_missions_html(&self) -> String {
+        self.render_missions_html_at_level(None)
+    }
+
+    pub fn render_missions_html_at_level(&self, level: Option<&str>) -> String {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
         let mut cards = String::new();
         for (idx, m) in MISSIONS.iter().enumerate() {
             let mut rec_pills = String::new();
@@ -4172,21 +4365,21 @@ impl FactorDbStore {
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
-            let next_pills: String = recommend_for_mission(m, idx)
+            let next_pills: String = recommend_for_mission_at_level(m, idx, active_level)
                 .into_iter()
                 .map(|rec| {
                     format!(
-                        "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                        "<div style=\"padding:0.6rem 0.2rem;border-bottom:1px solid var(--border);\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><p class=\"muted\" style=\"font-size:0.8rem;margin:0.3rem 0 0;\"><strong>Why?</strong> {}</p></div>",
                         html_escape(&rec.href),
+                        html_escape(&rec.label),
+                        rec.score,
                         html_escape(&rec.reason),
-                        html_escape(&rec.label)
                     )
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
-
             cards.push_str(&format!(
-                "<section id=\"{}\" class=\"panel\"><span class=\"muted\">{}</span><h2>{}</h2><p><strong>Context:</strong> {}</p><p><strong>Records to Explore:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{rec_pills}</div><p><strong>Topics &amp; Tools:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{topic_pills}</div><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p></div></details></div><div class=\"lesson-complete\"><strong>Recommended Follow-ups:</strong><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{next_pills}</div></div></section>",
+                    "<section id=\"{}\" class=\"panel\"><span class=\"muted\">{}</span><h2>{}</h2><p><strong>Context:</strong> {}</p><p><strong>Records to Explore:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{rec_pills}</div><p><strong>Topics &amp; Tools:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{topic_pills}</div><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p></div></details></div><div class=\"lesson-complete\"><strong>Recommended Follow-ups:</strong><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.6rem;margin-top:0.5rem;\">{next_pills}</div></div></section>",
                 html_escape(m.id),
                 html_escape(m.badge),
                 html_escape(m.title),
@@ -4204,6 +4397,11 @@ impl FactorDbStore {
                 format!("<span class=\"badge badge-{st}\">{st}</span>")
             })
             .unwrap_or_default();
+        let level_form = render_level_form(
+            "/factordb/missions",
+            active_level,
+            "Recommendation difficulty",
+        );
 
         format!(
             r##"<!doctype html>
@@ -4211,11 +4409,12 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Research Missions &amp; Investigations — FactorDB</title>
+<title>Research Missions &amp; Investigations, FactorDB</title>
 <style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
-<main class="wrap">
+<main class="wrap" data-slop-allow="oversized-number">
   <header class="top">
     <div>
       <a class="muted" href="../factordb">&larr; FactorDB Index</a>
@@ -4233,6 +4432,7 @@ impl FactorDbStore {
       <a class="pill" href="timeline">Timeline</a>
     </div>
   </header>
+  {level_form}
   <section class="stats-grid">
     <div class="card"><span class="label">Missions</span><strong>3</strong></div>
     <div class="card"><span class="label">Investigations</span><strong>1</strong></div>
@@ -5080,17 +5280,17 @@ impl FactorDbStore {
             .join(" ");
 
         let mut topic_order: Vec<&'static str> = track.topics.to_vec();
-        if active_level == "advanced" {
-            topic_order.reverse();
-        } else if active_level == "intermediate" && topic_order.len() > 2 {
-            topic_order.rotate_left(1);
+        if active_level == "beginner" {
+            topic_order.sort_by_key(|slug| topic_difficulty_rank(slug));
+        } else if active_level == "advanced" {
+            topic_order.sort_by_key(|slug| std::cmp::Reverse(topic_difficulty_rank(slug)));
         }
         let topic_rows: String = topic_order
             .iter()
             .filter_map(|tslug| TOPIC_DEFS.iter().find(|t| t.slug == *tslug))
             .map(|t| {
                 format!(
-                    "<div class=\"card\"><a href=\"../topics/{}\"><strong>{}</strong></a><p class=\"muted\" style=\"margin:0.3rem 0 0;font-size:0.86rem;\">{}</p></div>",
+                    "<div style=\"padding:0.55rem 0.2rem;border-bottom:1px solid var(--border);\"><a href=\"../topics/{}\"><strong>{}</strong></a><p class=\"muted\" style=\"margin:0.3rem 0 0;font-size:0.86rem;\">{}</p></div>",
                     html_escape(t.slug),
                     html_escape(t.title),
                     html_escape(t.summary),
@@ -5100,8 +5300,10 @@ impl FactorDbStore {
             .join("");
 
         let mut record_order: Vec<&'static str> = track.records.to_vec();
-        if active_level == "advanced" {
-            record_order.reverse();
+        if active_level == "beginner" {
+            record_order.sort_by_key(|label| record_difficulty_rank(label));
+        } else if active_level == "advanced" {
+            record_order.sort_by_key(|label| std::cmp::Reverse(record_difficulty_rank(label)));
         }
         let mut record_rows = String::new();
         for label in &record_order {
@@ -5126,7 +5328,7 @@ impl FactorDbStore {
             .iter()
             .map(|rec| {
                 format!(
-                    "<div class=\"card\" style=\"padding:0.65rem 0.85rem;\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><div class=\"muted\" style=\"font-size:0.8rem;margin-top:0.25rem;\"><strong>Why?</strong> {}</div></div>",
+                    "<div style=\"padding:0.65rem 0.2rem;border-bottom:1px solid var(--border);\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><p class=\"muted\" style=\"font-size:0.8rem;margin:0.25rem 0 0;\"><strong>Why?</strong> {}</p></div>",
                     html_escape(&rec.href),
                     html_escape(&rec.label),
                     rec.score,
@@ -5186,8 +5388,9 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{} — Adaptive Learning Track</title>
+<title>{}, Adaptive Learning Track</title>
 <style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
 <main class="wrap">
@@ -5273,7 +5476,10 @@ impl FactorDbStore {
         for label in track.records {
             if let Some((_, n, _)) = workspace_record_by_label(label) {
                 let record = self.lookup(n)?;
-                for mut rec in recommend_for_record(&record) {
+                for mut rec in recommend_for_record_at_level(&record, level) {
+                    if strip_level_fit_contribution(&mut rec, level) {
+                        continue;
+                    }
                     rec.href = format!("../{}", rec.href);
                     push_workspace_rec(&mut recommendations, rec);
                 }
@@ -5281,7 +5487,10 @@ impl FactorDbStore {
         }
         for slug in track.topics {
             if let Some(topic) = TOPIC_DEFS.iter().find(|t| t.slug == *slug) {
-                for rec in recommend_for_topic(topic) {
+                for mut rec in recommend_for_topic_at_level(topic, level) {
+                    if strip_level_fit_contribution(&mut rec, level) {
+                        continue;
+                    }
                     push_workspace_rec(&mut recommendations, rec);
                 }
             }
@@ -5292,7 +5501,10 @@ impl FactorDbStore {
                 .enumerate()
                 .find(|(_, m)| m.id == *mission_id)
             {
-                for mut rec in recommend_for_mission(mission, idx) {
+                for mut rec in recommend_for_mission_at_level(mission, idx, level) {
+                    if strip_level_fit_contribution(&mut rec, level) {
+                        continue;
+                    }
                     if !rec.href.starts_with('#') {
                         rec.href = format!("../{}", rec.href);
                     } else {
@@ -5304,7 +5516,11 @@ impl FactorDbStore {
         }
         for wslug in track.workspaces {
             if let Some(w) = WORKSPACES.iter().find(|w| w.slug == *wslug) {
-                let bonus = if level == "advanced" { 5 } else { 2 };
+                let bonus = if level == "advanced" {
+                    WEIGHT_LEVEL_FIT
+                } else {
+                    0
+                };
                 push_workspace_rec(
                     &mut recommendations,
                     GraphRec {
@@ -5312,7 +5528,10 @@ impl FactorDbStore {
                         label: format!("Workspace: {}", w.title),
                         href: format!("../workspaces/{}", w.slug),
                         reason: if level == "advanced" {
-                            "Shared Workspace • Level Fit (Advanced, +5)".to_string()
+                            format!(
+                                "Shared Research Workspace • Level Fit (Advanced, +{})",
+                                WEIGHT_LEVEL_FIT
+                            )
                         } else {
                             "Shared Research Workspace".to_string()
                         },
@@ -5322,68 +5541,7 @@ impl FactorDbStore {
         }
 
         let base = recommendations.iter().map(|r| r.score).max().unwrap_or(15);
-        match level {
-            "beginner" => {
-                push_workspace_rec(
-                    &mut recommendations,
-                    GraphRec {
-                        score: base + 3,
-                        label: "Foundations Learn (7 Lessons)".to_string(),
-                        href: "../learn".to_string(),
-                        reason: "Level Fit (Beginner, +6) • Core Curriculum".to_string(),
-                    },
-                );
-                push_workspace_rec(
-                    &mut recommendations,
-                    GraphRec {
-                        score: base + 2,
-                        label: "Algorithm Selection Wizard".to_string(),
-                        href: "../explore/which-algorithm".to_string(),
-                        reason: "Level Fit (Beginner, +4) • Guided Method Choice".to_string(),
-                    },
-                );
-            }
-            "intermediate" => {
-                push_workspace_rec(
-                    &mut recommendations,
-                    GraphRec {
-                        score: base + 3,
-                        label: "Compare Methods (Side-by-Side)".to_string(),
-                        href: "../compare".to_string(),
-                        reason: "Level Fit (Intermediate, +5) • Algorithm Trade-offs".to_string(),
-                    },
-                );
-                push_workspace_rec(
-                    &mut recommendations,
-                    GraphRec {
-                        score: base + 2,
-                        label: "Research Missions".to_string(),
-                        href: "../missions".to_string(),
-                        reason: "Level Fit (Intermediate, +4) • Applied Investigation".to_string(),
-                    },
-                );
-            }
-            _ => {
-                push_workspace_rec(
-                    &mut recommendations,
-                    GraphRec {
-                        score: base + 3,
-                        label: "Advanced Factoring Track".to_string(),
-                        href: "../learn/advanced".to_string(),
-                        reason: "Level Fit (Advanced, +6) • Case Studies".to_string(),
-                    },
-                );
-                push_workspace_rec(
-                    &mut recommendations,
-                    GraphRec {
-                        score: base + 2,
-                        label: "Knowledge Map (Centrality)".to_string(),
-                        href: "../map".to_string(),
-                        reason: "Level Fit (Advanced, +4) • Graph Centrality".to_string(),
-                    },
-                );
-            }
-        }
+        apply_level_fit(&mut recommendations, level, "../");
 
         push_workspace_rec(
             &mut recommendations,
@@ -5404,11 +5562,15 @@ impl FactorDbStore {
                 .cmp(&std::cmp::Reverse(b.score))
                 .then_with(|| a.label.cmp(&b.label))
         });
-        recommendations.truncate(6);
-        Ok(recommendations)
+        Ok(select_level_fit_recommendations(&recommendations, 6))
     }
 
     pub fn render_map_html(&self) -> String {
+        self.render_map_html_at_level(None)
+    }
+
+    pub fn render_map_html_at_level(&self, level: Option<&str>) -> String {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
         let stats = self.stats();
         let col_pills: String = COLLECTIONS
             .iter()
@@ -5487,19 +5649,20 @@ impl FactorDbStore {
         let mut dynamic_rec_rows = String::new();
         for (lbl, n_str, _deg) in top_records.iter().take(4) {
             if let Ok(res) = self.lookup(n_str) {
-                let pills: String = recommend_for_record(&res)
+                let recommendations = recommend_for_record_at_level(&res, active_level);
+                let pills: String = select_level_fit_recommendations(&recommendations, 5)
                     .into_iter()
-                    .take(5)
                     .map(|rec| {
                         format!(
-                            "<a class=\"pill\" href=\"{}\" title=\"{}\">{}</a>",
+                            "<div style=\"padding:0.55rem 0.2rem;border-bottom:1px solid var(--border);\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><p class=\"muted\" style=\"font-size:0.78rem;margin:0.25rem 0 0;\">{}</p></div>",
                             html_escape(&rec.href),
+                            html_escape(&rec.label),
+                            rec.score,
                             html_escape(&rec.reason),
-                            html_escape(&rec.label)
                         )
                     })
                     .collect::<Vec<_>>()
-                    .join(" ");
+                    .join("");
                 dynamic_rec_rows.push_str(&format!(
                     "<tr><td><a href=\"{}\">{}</a></td><td>{pills}</td></tr>",
                     html_escape(n_str),
@@ -5539,6 +5702,8 @@ impl FactorDbStore {
             })
             .collect::<Vec<_>>()
             .join("");
+        let level_form =
+            render_level_form("/factordb/map", active_level, "Recommendation difficulty");
 
         format!(
             r##"<!doctype html>
@@ -5546,8 +5711,9 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Knowledge Map — FactorDB</title>
+<title>Knowledge Map, FactorDB</title>
 <style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
 <main class="wrap">
@@ -5566,6 +5732,7 @@ impl FactorDbStore {
       <a class="pill" href="timeline">Timeline</a>
     </div>
   </header>
+  {level_form}
   <section class="stats-grid">
     <div class="card"><span class="label">Collections</span><strong>{}</strong></div>
     <div class="card"><span class="label">Topics</span><strong>{}</strong></div>
@@ -5624,7 +5791,7 @@ impl FactorDbStore {
   </section>
   <section class="panel">
     <h2>7. Recommended Next Nodes</h2>
-    <p class="muted">Dynamically computed next stops for the most connected anchor records in the graph:</p>
+    <p class="muted">Difficulty-aware, graph-ranked next stops for the most connected anchor records. Scores include an explainable +3 Level Fit bonus where applicable:</p>
     <table>
       <thead><tr><th>Anchor Node</th><th>Recommended Next</th></tr></thead>
       <tbody>{dynamic_rec_rows}</tbody>
@@ -5659,6 +5826,15 @@ impl FactorDbStore {
     }
 
     pub fn render_topic_html(&self, slug: &str) -> Result<String, MathError> {
+        self.render_topic_html_at_level(slug, None)
+    }
+
+    pub fn render_topic_html_at_level(
+        &self,
+        slug: &str,
+        level: Option<&str>,
+    ) -> Result<String, MathError> {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
         let topic = TOPIC_DEFS
             .iter()
             .find(|t| t.slug.eq_ignore_ascii_case(slug.trim()))
@@ -5740,11 +5916,11 @@ impl FactorDbStore {
             )
         };
 
-        let continue_pills: String = recommend_for_topic(topic)
+        let continue_pills: String = recommend_for_topic_at_level(topic, active_level)
             .into_iter()
             .map(|rec| {
                 format!(
-                    "<div class=\"card\" style=\"padding:0.6rem 0.8rem;\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><div class=\"muted\" style=\"font-size:0.8rem;margin-top:0.2rem;\"><strong>Why?</strong> {}</div></div>",
+                    "<div style=\"padding:0.6rem 0.2rem;border-bottom:1px solid var(--border);\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><p class=\"muted\" style=\"font-size:0.8rem;margin:0.2rem 0 0;\"><strong>Why?</strong> {}</p></div>",
                     html_escape(&rec.href),
                     html_escape(&rec.label),
                     rec.score,
@@ -5754,7 +5930,12 @@ impl FactorDbStore {
             .collect::<Vec<_>>()
             .join("");
         let continue_exploring_panel = format!(
-            "<section class=\"panel\"><h2>Continue Exploring</h2><p class=\"muted\" style=\"margin-top:0;\">Weighted recommendations from shared topics, collections, guides, missions, and paths:</p><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.6rem;\">{continue_pills}</div></section>"
+            "<section class=\"panel\"><h2>Continue Exploring</h2><p class=\"muted\" style=\"margin-top:0;\">Difficulty-aware graph recommendations. Matching destinations receive an explainable +3 Level Fit bonus:</p><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.6rem;\">{continue_pills}</div></section>"
+        );
+        let level_form = render_level_form(
+            &format!("/factordb/topics/{}", topic.slug),
+            active_level,
+            "Recommendation difficulty",
         );
         let title = html_escape(topic.title);
         let summary = html_escape(topic.summary);
@@ -5799,8 +5980,9 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} — FactorDB</title>
+<title>{title}, FactorDB</title>
 <style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
 <main class="wrap">
@@ -5812,6 +5994,7 @@ impl FactorDbStore {
     </div>
     <a class="pill" href="../../factordb">Index</a>
   </header>
+  {level_form}
   <section class="panel">
     <h2>Overview</h2>
     <p>{overview}</p>
@@ -6154,6 +6337,15 @@ impl FactorDbStore {
     }
 
     pub fn render_record_html(&self, raw_n: &str) -> Result<String, MathError> {
+        self.render_record_html_at_level(raw_n, None)
+    }
+
+    pub fn render_record_html_at_level(
+        &self,
+        raw_n: &str,
+        level: Option<&str>,
+    ) -> Result<String, MathError> {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
         let res = self.lookup(raw_n)?;
         let rec = &res.record;
         let n_esc = html_escape(&rec.n);
@@ -6359,12 +6551,12 @@ impl FactorDbStore {
             )
         };
 
-        let next_nodes = recommend_for_record(&res);
+        let next_nodes = recommend_for_record_at_level(&res, active_level);
         let next_cards: String = next_nodes
             .iter()
             .map(|rec| {
                 format!(
-                    "<div class=\"card\" style=\"padding:0.6rem 0.8rem;\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><div class=\"muted\" style=\"font-size:0.8rem;margin-top:0.2rem;\"><strong>Why?</strong> {}</div></div>",
+                    "<div style=\"padding:0.6rem 0.2rem;border-bottom:1px solid var(--border);\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><p class=\"muted\" style=\"font-size:0.8rem;margin:0.2rem 0 0;\"><strong>Why?</strong> {}</p></div>",
                     html_escape(&rec.href),
                     html_escape(&rec.label),
                     rec.score,
@@ -6374,7 +6566,12 @@ impl FactorDbStore {
             .collect::<Vec<_>>()
             .join("");
         let recommended_next_panel = format!(
-            "<section class=\"panel\"><h2>Recommended Next</h2><p class=\"muted\" style=\"margin-top:0;\">Weighted recommendations scored from shared topics, collections, methods, missions, guides, timeline, and centrality:</p><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.6rem;\">{next_cards}</div></section>"
+            "<section class=\"panel\"><h2>Recommended Next</h2><p class=\"muted\" style=\"margin-top:0;\">Difficulty-aware graph recommendations. Matching destinations receive an explainable +3 Level Fit bonus:</p><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.6rem;\">{next_cards}</div></section>"
+        );
+        let level_form = render_level_form(
+            &format!("/factordb/{}", rec.n),
+            active_level,
+            "Recommendation difficulty",
         );
 
         Ok(format!(
@@ -6383,11 +6580,12 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{n_esc} — FactorDB</title>
+<title>{n_esc}, FactorDB</title>
 <style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
-<main class="wrap">
+<main class="wrap" data-slop-allow="oversized-number">
   <header class="top">
     <div>
       <a class="muted" href="../factordb">← FactorDB Index</a>
@@ -6396,6 +6594,7 @@ impl FactorDbStore {
     </div>
     <a class="pill" href="../v1/factordb/lookup?n={n_esc}">JSON</a>
   </header>
+  {level_form}
   <section class="stats-grid">
     <div class="card"><span class="label">Status</span><strong><span class="badge badge-{st}">{st}</span></strong></div>
     <div class="card"><span class="label">Digits</span><strong>{}</strong></div>
@@ -6406,7 +6605,7 @@ impl FactorDbStore {
   </section>
   <section class="panel">
     <h2>Factor Tree</h2>
-    <pre class="tree">{tree}</pre>
+    <pre class="tree" data-slop-allow="decorative-divider">{tree}</pre>
     {remaining_html}
   </section>
   <section class="panel">
@@ -6681,6 +6880,9 @@ fn html_escape(input: &str) -> String {
     out
 }
 
+const FACTORDB_BASE_POLISH_HTML: &str = r#"<style id="gesso-text-wrap">h1,h2,h3{text-wrap:balance}p,li,figcaption,blockquote{text-wrap:pretty}</style>
+<style id="gesso-font-smoothing">html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}</style>"#;
+
 const FACTORDB_CSS: &str = r#"
 :root { color-scheme: dark light; --bg: #0f1419; --panel: #171e26; --border: #283340; --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; }
 @media (prefers-color-scheme: light) { :root { --bg: #f6f8fa; --panel: #ffffff; --border: #d0d7de; --text: #1f2328; --muted: #656d76; --accent: #0969da; } }
@@ -6692,22 +6894,22 @@ h2 { margin: 0 0 0.75rem; font-size: 1.1rem; }
 .mono-wrap { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
 .muted { color: var(--muted); text-decoration: none; }
 a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
+a:hover { text-decoration: none; }
 .pill { padding: 0.4rem 0.75rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.85rem; white-space: nowrap; }
 .lookup-form { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
 .lookup-form input { flex: 1; padding: 0.65rem 0.85rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-family: ui-monospace, monospace; }
 .lookup-form button { padding: 0.65rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
 .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
-.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.card { background: var(--panel); border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.25rem; }
 .card .label { font-size: 0.78rem; color: var(--muted); }
-.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; overflow-x: auto; }
+.panel { background: var(--panel); border-radius: 10px; padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; overflow-x: auto; }
 .tree { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95rem; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 th { color: var(--muted); font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 600; font-size: 0.82rem; }
 .badge { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; border: 1px solid var(--border); }
 .difficulty-badge { color: var(--muted); font-weight: 600; }
-.challenge-box { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 0.85rem 1rem; margin: 0.85rem 0; background: rgba(88, 166, 255, 0.05); }
+.challenge-box { padding: 0.85rem 0; margin: 0.85rem 0; border-top: 1px solid var(--border); }
 details.reveal { margin-top: 0.5rem; }
 details.reveal summary { cursor: pointer; font-weight: 600; color: var(--accent); user-select: none; }
 details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-top: 1px dashed var(--border); }
@@ -6728,7 +6930,7 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
 .workspace-focus { grid-column: 2 / 4; color: var(--muted); }
 .workspace-open { white-space: nowrap; font-weight: 600; }
 .workspace-header-links, .workspace-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
-.workspace-nav { position: sticky; top: 0; z-index: 1; padding: 0.55rem 0; margin-bottom: 0.6rem; border-bottom: 1px solid var(--border); background: var(--bg); }
+.workspace-nav { position: sticky; top: 0; z-index: 1; padding: 0.55rem 0; margin-bottom: 0.6rem; background: var(--bg); }
 .workspace-nav a { padding: 0.25rem 0.35rem; font-size: 0.86rem; }
 .workspace-section { padding: 1.1rem 0 1.25rem; border-top: 1px solid var(--border); scroll-margin-top: 3.5rem; }
 .workspace-section h2 { margin-bottom: 0.5rem; }
@@ -6989,6 +7191,7 @@ const WEIGHT_SHARED_GUIDE: usize = 3;
 const WEIGHT_TIMELINE_PROXIMITY: usize = 2;
 const WEIGHT_SAME_PATH: usize = 2;
 const WEIGHT_CENTRALITY: usize = 1;
+const WEIGHT_LEVEL_FIT: usize = 3;
 
 fn topic_paths(slug: &str) -> &'static [&'static str] {
     match slug {
@@ -7020,6 +7223,7 @@ fn record_paths(n: &str, label: &str) -> Vec<&'static str> {
     paths
 }
 
+#[derive(Clone)]
 struct GraphRec {
     score: usize,
     label: String,
@@ -7082,7 +7286,78 @@ fn push_unique_rec(out: &mut Vec<GraphRec>, rec: GraphRec) {
     }
 }
 
+fn apply_level_fit(recs: &mut Vec<GraphRec>, level: &str, href_prefix: &str) {
+    let level = normalize_track_level(level);
+    let destinations: &[(&str, &str)] = match level {
+        "beginner" => &[
+            ("Foundations Learn (7 Lessons)", "learn"),
+            ("Foundations Track", "tracks/foundations?level=beginner"),
+            ("Research Guides", "guides"),
+        ],
+        "advanced" => &[
+            ("Advanced Factoring Track", "learn/advanced"),
+            ("Compare Methods", "compare"),
+            ("Research Missions", "missions"),
+        ],
+        _ => &[
+            (
+                "Factorization Track",
+                "tracks/factorization?level=intermediate",
+            ),
+            ("Compare Methods", "compare"),
+            ("Research Missions", "missions"),
+        ],
+    };
+    let fit_reason = format!(
+        "Level Fit ({}, +{})",
+        track_level_label(level),
+        WEIGHT_LEVEL_FIT
+    );
+
+    for (label, destination) in destinations {
+        let href = format!("{href_prefix}{destination}");
+        if let Some(rec) = recs.iter_mut().find(|rec| rec.href == href) {
+            rec.score += WEIGHT_LEVEL_FIT;
+            if !rec.reason.contains(&fit_reason) {
+                rec.reason.push_str(" • ");
+                rec.reason.push_str(&fit_reason);
+            }
+        } else {
+            recs.push(GraphRec {
+                score: WEIGHT_LEVEL_FIT,
+                label: (*label).to_string(),
+                href,
+                reason: fit_reason.clone(),
+            });
+        }
+    }
+}
+
+fn strip_level_fit_contribution(rec: &mut GraphRec, level: &str) -> bool {
+    let marker = format!(
+        "Level Fit ({}, +{})",
+        track_level_label(level),
+        WEIGHT_LEVEL_FIT
+    );
+    if rec.reason == marker {
+        return true;
+    }
+    if rec.reason.contains(&marker) {
+        rec.score = rec.score.saturating_sub(WEIGHT_LEVEL_FIT);
+        rec.reason = rec
+            .reason
+            .replace(&format!(" • {marker}"), "")
+            .replace(&format!(" · {marker}"), "");
+    }
+    false
+}
+
 fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
+    recommend_for_record_at_level(res, "intermediate")
+}
+
+fn recommend_for_record_at_level(res: &LookupResponse, level: &str) -> Vec<GraphRec> {
+    let level = normalize_track_level(level);
     let n = res.record.n.as_str();
     let rec_methods: std::collections::HashSet<&str> = res
         .record
@@ -7340,6 +7615,12 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
             .then_with(|| a.label.cmp(&b.label))
     });
     recs.truncate(7);
+    apply_level_fit(&mut recs, level, "");
+    recs.sort_by(|a, b| {
+        std::cmp::Reverse(a.score)
+            .cmp(&std::cmp::Reverse(b.score))
+            .then_with(|| a.label.cmp(&b.label))
+    });
     push_unique_rec(
         &mut recs,
         GraphRec {
@@ -7352,6 +7633,11 @@ fn recommend_for_record(res: &LookupResponse) -> Vec<GraphRec> {
     recs
 }
 fn recommend_for_topic(topic: &TopicDef) -> Vec<GraphRec> {
+    recommend_for_topic_at_level(topic, "intermediate")
+}
+
+fn recommend_for_topic_at_level(topic: &TopicDef, level: &str) -> Vec<GraphRec> {
+    let level = normalize_track_level(level);
     let mut recs: Vec<GraphRec> = Vec::new();
     let topic_suffix = format!("/{}", topic.slug);
 
@@ -7466,10 +7752,21 @@ fn recommend_for_topic(topic: &TopicDef) -> Vec<GraphRec> {
             },
         );
     }
+    apply_level_fit(&mut recs, level, "../");
+    recs.sort_by(|a, b| {
+        std::cmp::Reverse(a.score)
+            .cmp(&std::cmp::Reverse(b.score))
+            .then_with(|| a.label.cmp(&b.label))
+    });
     recs
 }
 
 fn recommend_for_mission(mission: &MissionDef, idx: usize) -> Vec<GraphRec> {
+    recommend_for_mission_at_level(mission, idx, "intermediate")
+}
+
+fn recommend_for_mission_at_level(mission: &MissionDef, idx: usize, level: &str) -> Vec<GraphRec> {
+    let level = normalize_track_level(level);
     let mut recs: Vec<GraphRec> = Vec::new();
 
     for g in RESEARCH_GUIDES {
@@ -7577,6 +7874,12 @@ fn recommend_for_mission(mission: &MissionDef, idx: usize) -> Vec<GraphRec> {
             reason: "knowledge graph hub".to_string(),
         },
     );
+    apply_level_fit(&mut recs, level, "");
+    recs.sort_by(|a, b| {
+        std::cmp::Reverse(a.score)
+            .cmp(&std::cmp::Reverse(b.score))
+            .then_with(|| a.label.cmp(&b.label))
+    });
     recs
 }
 
@@ -8269,6 +8572,49 @@ fn track_level_label(level: &str) -> &'static str {
     }
 }
 
+fn topic_difficulty_rank(slug: &str) -> u8 {
+    match slug {
+        "pollard" | "mersenne" | "fermat" => 1,
+        "dixon" | "squfof" | "pollard-p1" | "ecm" | "cunningham" => 2,
+        "qs" | "rsa" => 3,
+        "gnfs" => 4,
+        _ => 2,
+    }
+}
+
+fn record_difficulty_rank(label: &str) -> usize {
+    match label {
+        "Lab-4d" | "M11" | "F5" => 1,
+        "Lab-13d" => 2,
+        "CF-32d" | "F6" | "F7" | "M67" => 3,
+        "M127" => 4,
+        _ => label
+            .strip_prefix("RSA-")
+            .and_then(|digits| digits.parse::<usize>().ok())
+            .map(|digits| digits + 100)
+            .unwrap_or(3),
+    }
+}
+
+fn render_level_form(action: &str, level: &str, label: &str) -> String {
+    let active_level = normalize_track_level(level);
+    let selected = |expected: &str| {
+        if active_level == expected {
+            " selected"
+        } else {
+            ""
+        }
+    };
+    format!(
+        "<form class=\"wizard-form\" method=\"get\" action=\"{}\" style=\"display:flex;gap:0.55rem;align-items:end;flex-wrap:wrap;\"><label><span class=\"label\">{}</span><select name=\"level\"><option value=\"beginner\"{}>Beginner</option><option value=\"intermediate\"{}>Intermediate</option><option value=\"advanced\"{}>Advanced</option></select></label><button type=\"submit\">Update</button></form>",
+        html_escape(action),
+        html_escape(label),
+        selected("beginner"),
+        selected("intermediate"),
+        selected("advanced"),
+    )
+}
+
 fn workspace_record_by_label(label: &str) -> Option<(&'static str, &'static str, &'static str)> {
     for collection in COLLECTIONS {
         if let Some((record_label, n, detail)) = collection
@@ -8337,6 +8683,28 @@ fn push_workspace_rec(out: &mut Vec<GraphRec>, mut rec: GraphRec) {
     }
 }
 
+fn select_level_fit_recommendations(recommendations: &[GraphRec], limit: usize) -> Vec<GraphRec> {
+    let mut selected: Vec<GraphRec> = recommendations
+        .iter()
+        .filter(|rec| rec.reason.contains("Level Fit"))
+        .take(limit)
+        .cloned()
+        .collect();
+    for rec in recommendations
+        .iter()
+        .filter(|rec| !rec.reason.contains("Level Fit"))
+        .take(limit.saturating_sub(selected.len()))
+    {
+        selected.push(rec.clone());
+    }
+    selected.sort_by(|a, b| {
+        std::cmp::Reverse(a.score)
+            .cmp(&std::cmp::Reverse(b.score))
+            .then_with(|| a.label.cmp(&b.label))
+    });
+    selected
+}
+
 fn workspace_contains_href(workspace: &ResearchWorkspaceDef, href: &str) -> bool {
     workspace.records.iter().any(|label| {
         workspace_record_by_label(label).is_some_and(|(_, n, _)| href == format!("../{n}"))
@@ -8367,7 +8735,7 @@ mod tests {
     #[test]
     fn personalized_journeys_match_interest_depth_and_graph_links() {
         let store = FactorDbStore::new(None, 100);
-        let crypto = store.render_explore_journey_html("cryptography", "deep");
+        let crypto = store.render_explore_journey_html("cryptography", "deep", "intermediate");
         let crypto_stops = [
             "Foundations Track",
             "RSA Topic",
@@ -8397,17 +8765,19 @@ mod tests {
         }
         assert_eq!(crypto.matches("class=\"journey-step\"").count(), 9);
         assert!(crypto.contains("2+ hours"));
-        assert!(crypto.contains("journey?interest=cryptography&amp;depth=deep"));
+        assert!(crypto
+            .contains("journey?interest=cryptography&amp;depth=deep&amp;difficulty=intermediate"));
         assert!(crypto.contains("graph score"));
         assert!(!crypto.contains("<script"));
 
-        let primes = store.render_explore_journey_html("primes", "quick");
+        let primes = store.render_explore_journey_html("primes", "quick", "intermediate");
         assert_eq!(primes.matches("class=\"journey-step\"").count(), 4);
         assert!(primes.contains("../timeline#milestone-1876"));
         assert!(primes.contains("../missions#investigation-m127"));
         assert!(primes.contains("~15 minutes"));
 
-        let factorization = store.render_explore_journey_html("factorization", "standard");
+        let factorization =
+            store.render_explore_journey_html("factorization", "standard", "intermediate");
         assert_eq!(factorization.matches("class=\"journey-step\"").count(), 7);
         for stop in [
             "Algorithm Selection Wizard",
@@ -8421,21 +8791,152 @@ mod tests {
             assert!(factorization.contains(stop), "missing {stop}");
         }
 
-        let factorization_deep = store.render_explore_journey_html("factorization", "deep");
+        let factorization_deep = store.render_explore_journey_html("factorization", "deep", "");
         assert_eq!(
             factorization_deep.matches("class=\"journey-step\"").count(),
             10
         );
         assert!(factorization_deep.contains("../tracks/factorization?level=advanced"));
 
-        let number_theory = store.render_explore_journey_html("number-theory", "deep");
+        let number_theory =
+            store.render_explore_journey_html("number-theory", "deep", "intermediate");
         assert_eq!(number_theory.matches("class=\"journey-step\"").count(), 10);
         assert!(number_theory.contains("../timeline#milestone-1732"));
         assert!(number_theory.contains("../collections/cunningham"));
 
-        let invalid = store.render_explore_journey_html("invalid", "invalid");
+        let invalid = store.render_explore_journey_html("invalid", "invalid", "invalid");
         assert!(invalid.contains("Cryptography · Standard Journey"));
-        assert!(invalid.contains("journey?interest=cryptography&amp;depth=standard"));
+        assert!(invalid.contains(
+            "journey?interest=cryptography&amp;depth=standard&amp;difficulty=intermediate"
+        ));
+    }
+
+    #[test]
+    fn difficulty_adapts_journeys_tracks_and_recommendation_surfaces() {
+        let store = FactorDbStore::new(None, 100);
+        let beginner = store.render_explore_journey_html("cryptography", "deep", "beginner");
+        let beginner_route = beginner
+            .split("<ol class=\"journey-steps\">")
+            .nth(1)
+            .and_then(|route| route.split("</ol>").next())
+            .expect("beginner journey route should render");
+        let beginner_stops = [
+            "Foundations Track",
+            "RSA Topic",
+            "RSA Collection",
+            "RSA-100",
+            "Algorithm Selection Wizard",
+            "RSA Research Guide",
+            "RSA-110",
+            "Knowledge Map",
+        ];
+        let mut previous_position = 0;
+        for stop in beginner_stops {
+            let position = beginner_route
+                .find(stop)
+                .unwrap_or_else(|| panic!("missing beginner stop {stop}"));
+            assert!(
+                position >= previous_position,
+                "beginner route out of order at {stop}"
+            );
+            previous_position = position;
+        }
+
+        let advanced = store.render_explore_journey_html("cryptography", "deep", "advanced");
+        let advanced_route = advanced
+            .split("<ol class=\"journey-steps\">")
+            .nth(1)
+            .and_then(|route| route.split("</ol>").next())
+            .expect("advanced journey route should render");
+        let advanced_stops = [
+            "RSA-129",
+            "Mission: RSA-140",
+            "GNFS Topic",
+            "Compare: QS vs GNFS",
+            "RSA-155",
+            "GNFS Research Guide",
+            "RSA &amp; GNFS Track",
+            "Knowledge Map",
+        ];
+        let mut previous_position = 0;
+        for stop in advanced_stops {
+            let position = advanced_route
+                .find(stop)
+                .unwrap_or_else(|| panic!("missing advanced stop {stop}"));
+            assert!(
+                position >= previous_position,
+                "advanced route out of order at {stop}"
+            );
+            previous_position = position;
+        }
+        assert!(advanced.contains("difficulty=advanced"));
+        assert!(advanced.contains("Level Fit (Advanced, +3)"));
+
+        let foundations_beginner = store
+            .render_track_html("foundations", Some("beginner"))
+            .unwrap();
+        let pollard_position = foundations_beginner
+            .find("Pollard Rho")
+            .expect("beginner track should include Pollard Rho");
+        let dixon_position = foundations_beginner
+            .find("Dixon")
+            .expect("beginner track should include Dixon");
+        assert!(pollard_position < dixon_position);
+
+        let topic = store
+            .render_topic_html_at_level("rsa", Some("beginner"))
+            .unwrap();
+        assert!(topic.contains("name=\"level\""));
+        assert!(topic.contains("Level Fit (Beginner, +3)"));
+        assert!(topic.contains("Score "));
+
+        let record = store
+            .render_record_html_at_level("1000036000099", Some("advanced"))
+            .unwrap();
+        assert!(record.contains("Level Fit (Advanced, +3)"));
+        assert!(record.contains("Score "));
+
+        let missions = store.render_missions_html_at_level(Some("beginner"));
+        assert!(missions.contains("Level Fit (Beginner, +3)"));
+        assert!(missions.contains("Score "));
+
+        let map = store.render_map_html_at_level(Some("advanced"));
+        assert!(map.contains("Level Fit (Advanced, +3)"));
+        assert!(map.contains("Score "));
+    }
+
+    #[test]
+    fn level_fit_bonus_is_three_points_and_explained() {
+        let mut recommendations = vec![GraphRec {
+            score: 8,
+            label: "Foundations Learn (7 Lessons)".to_string(),
+            href: "learn".to_string(),
+            reason: "Shared topic".to_string(),
+        }];
+
+        apply_level_fit(&mut recommendations, "beginner", "");
+
+        let foundations = recommendations
+            .iter()
+            .find(|rec| rec.href == "learn")
+            .expect("beginner learning destination should be level fitted");
+        assert_eq!(foundations.score, 8 + WEIGHT_LEVEL_FIT);
+        assert!(foundations.reason.contains("Level Fit (Beginner, +3)"));
+        assert!(recommendations.iter().any(|rec| {
+            rec.href == "tracks/foundations?level=beginner"
+                && rec.score == WEIGHT_LEVEL_FIT
+                && rec.reason == "Level Fit (Beginner, +3)"
+        }));
+
+        let mut aggregated = GraphRec {
+            score: 11,
+            label: "Compare Methods".to_string(),
+            href: "compare".to_string(),
+            reason: "Shared Method (+8) • Level Fit (Advanced, +3)".to_string(),
+        };
+        assert!(!strip_level_fit_contribution(&mut aggregated, "advanced"));
+        assert_eq!(aggregated.score, 8);
+        assert_eq!(aggregated.reason, "Shared Method (+8)");
     }
 
     #[test]
@@ -8762,6 +9263,14 @@ mod tests {
         assert!(rsa_adv.contains("RSA &amp; GNFS Track"));
         assert!(rsa_adv.contains("Advanced Factoring Track"));
         assert!(rsa_adv.contains("Factorization Track"));
+        let rsa_track = TRACKS
+            .iter()
+            .find(|track| track.slug == "rsa-gnfs")
+            .expect("RSA track should be registered");
+        let rsa_recommendations = store.track_recommendations(rsa_track, "advanced").unwrap();
+        assert!(rsa_recommendations
+            .iter()
+            .all(|rec| rec.reason.matches("Level Fit").count() <= 1));
         let rsa_beg = store
             .render_track_html("rsa-gnfs", Some("beginner"))
             .unwrap();

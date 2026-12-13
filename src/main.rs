@@ -2113,8 +2113,16 @@ async fn factordb_topics_index_page() -> Html<String> {
     Html(factordb_store().render_topics_index_html())
 }
 
-async fn factordb_topic_page(Path(slug): Path<String>) -> Result<Html<String>, ApiError> {
-    let html = factordb_store().render_topic_html(&slug)?;
+async fn factordb_topic_page(
+    Path(slug): Path<String>,
+    Query(q): Query<TrackQuery>,
+) -> Result<Html<String>, ApiError> {
+    let store = factordb_store();
+    let html = if let Some(level) = q.level.as_deref() {
+        store.render_topic_html_at_level(&slug, Some(level))?
+    } else {
+        store.render_topic_html(&slug)?
+    };
     Ok(Html(html))
 }
 
@@ -2166,12 +2174,14 @@ async fn factordb_explore_recommend_page(Query(q): Query<RecommendQuery>) -> Htm
 struct JourneyQuery {
     interest: Option<String>,
     depth: Option<String>,
+    difficulty: Option<String>,
 }
 
 async fn factordb_explore_journey_page(Query(q): Query<JourneyQuery>) -> Html<String> {
     Html(factordb_store().render_explore_journey_html(
         q.interest.as_deref().unwrap_or("cryptography"),
         q.depth.as_deref().unwrap_or("standard"),
+        q.difficulty.as_deref().unwrap_or(""),
     ))
 }
 
@@ -2184,16 +2194,26 @@ async fn factordb_guide_page(Path(slug): Path<String>) -> Result<Html<String>, A
     Ok(Html(html))
 }
 
-async fn factordb_missions_page() -> Html<String> {
-    Html(factordb_store().render_missions_html())
+async fn factordb_missions_page(Query(q): Query<TrackQuery>) -> Html<String> {
+    let store = factordb_store();
+    Html(if let Some(level) = q.level.as_deref() {
+        store.render_missions_html_at_level(Some(level))
+    } else {
+        store.render_missions_html()
+    })
 }
 
 async fn factordb_paths_page() -> Html<String> {
     Html(factordb_store().render_paths_html())
 }
 
-async fn factordb_map_page() -> Html<String> {
-    Html(factordb_store().render_map_html())
+async fn factordb_map_page(Query(q): Query<TrackQuery>) -> Html<String> {
+    let store = factordb_store();
+    Html(if let Some(level) = q.level.as_deref() {
+        store.render_map_html_at_level(Some(level))
+    } else {
+        store.render_map_html()
+    })
 }
 
 async fn factordb_compare_page() -> Html<String> {
@@ -2212,8 +2232,16 @@ async fn factordb_random_page() -> Response {
     }
 }
 
-async fn factordb_record_page(Path(n): Path<String>) -> Result<Html<String>, ApiError> {
-    let html = factordb_store().render_record_html(&n)?;
+async fn factordb_record_page(
+    Path(n): Path<String>,
+    Query(q): Query<TrackQuery>,
+) -> Result<Html<String>, ApiError> {
+    let store = factordb_store();
+    let html = if let Some(level) = q.level.as_deref() {
+        store.render_record_html_at_level(&n, Some(level))?
+    } else {
+        store.render_record_html(&n)?
+    };
     Ok(Html(html))
 }
 
@@ -3830,6 +3858,7 @@ mod tests {
             "/factordb/collections/cunningham",
             "/factordb/topics",
             "/factordb/topics/rsa",
+            "/factordb/topics/rsa?level=beginner",
             "/factordb/topics/qs",
             "/factordb/topics/gnfs",
             "/factordb/topics/pollard",
@@ -3849,14 +3878,18 @@ mod tests {
             "/factordb/explore/journey?interest=primes&depth=quick",
             "/factordb/explore/journey?interest=factorization&depth=standard",
             "/factordb/explore/journey?interest=cryptography&depth=deep",
+            "/factordb/explore/journey?interest=cryptography&depth=deep&difficulty=advanced",
             "/factordb/explore/journey?interest=invalid&depth=invalid",
             "/factordb/guides",
             "/factordb/guides/rsa",
             "/factordb/guides/ecm",
             "/factordb/guides/gnfs",
             "/factordb/missions",
+            "/factordb/missions?level=beginner",
             "/factordb/paths",
             "/factordb/map",
+            "/factordb/map?level=advanced",
+            "/factordb/1000036000099?level=advanced",
             "/factordb/method/ecm",
             "/factordb/history/1000036000099",
             "/v1/factordb/methods",

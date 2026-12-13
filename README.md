@@ -984,8 +984,9 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 - **Explorer & Analytics**: `/factordb`, `/factordb/dashboard`, `/factordb/highlights`, `/factordb/recent`, `/factordb/partially-factored`, `/factordb/completions`, `/factordb/largest`, `/factordb/methods`, `/factordb/method/:method`, `/factordb/:n`, `/factordb/history/:n`
 - **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
 - **Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`gnfs`, `ecm`, `rsa`). Each dossier brings canonical FactorDB records together with connected topics, guides, comparisons, timeline milestones, missions, and graph-scored recommendations.
-- **Adaptive Learning Tracks**: `/factordb/tracks` and `/factordb/tracks/:slug` (`foundations`, `factorization`, `rsa-gnfs`). Prerequisite-driven guided tracks with selectable experience levels (`beginner`, `intermediate`, `advanced`) that reorder topics/records and adapt next recommended content from the FactorDB knowledge graph without requiring learner accounts or saved state.
-- **Personalized Exploration Journeys**: `/factordb/explore/journey`. A zero-JS, shareable GET form assembles ordered routes for cryptography, factorization, prime discovery, or number theory at quick, standard, or deep depth, with graph-ranked related destinations.
+- **Adaptive Learning Tracks**: `/factordb/tracks` and `/factordb/tracks/:slug` (`foundations`, `factorization`, `rsa-gnfs`). Prerequisite-driven tracks reorder topics and benchmark records by beginner, intermediate, or advanced difficulty, then adapt graph-ranked follow-ups with an explainable `+3 Level Fit` score.
+- **Personalized Exploration Journeys**: `/factordb/explore/journey`. A zero-JS, shareable GET form assembles ordered routes for cryptography, factorization, prime discovery, or number theory by interest, time depth, and difficulty (`beginner`, `intermediate`, `advanced`).
+- **Difficulty-Aware Recommendations**: `/factordb/topics/:slug?level=...`, `/factordb/:n?level=...`, `/factordb/missions?level=...`, and `/factordb/map?level=...` expose level selectors and explainable, difficulty-matched graph recommendations.
 - **Learning & Exploration**:
   - `/factordb/learn` — 7-lesson Foundations curriculum with difficulty badges, challenges, `<details>` reveal-answer blocks, hints, and `foxmath` exercises
   - `/factordb/learn/advanced` — 7-lesson Advanced Factoring Track (`Pollard Rho` → `GNFS`) + interactive algorithm-selection Case Studies
@@ -993,7 +994,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
   - `/factordb/compare` — Side-by-Side Algorithm Comparisons (`Rho vs p−1`, `p−1 vs ECM`, `Dixon vs QS`, `QS vs GNFS`)
   - `/factordb/explore/which-algorithm` — Zero-JS Algorithm Selection Wizard
   - `/factordb/explore/recommend` — Contextual graph recommendations with adaptive scoring
-  - `/factordb/explore/journey?interest=cryptography&depth=deep` — Personalized, bookmarkable exploration journey
+  - `/factordb/explore/journey?interest=cryptography&depth=deep&difficulty=advanced` — Personalized, bookmarkable exploration journey
   - `/factordb/guides` & `/factordb/guides/:slug` — Guided Research Paths (`rsa`, `ecm`, `gnfs`)
   - `/factordb/missions` — Research Missions (`RSA-140`, `ECM vs p−1`, `Euler -> Cunningham`) & `M127` Guided Investigation
   - `/factordb/paths` — Curated Exploration Paths (`Cryptography`, `Factorization`, `Prime Discovery`, `Fermat & Cunningham`)
@@ -1001,7 +1002,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 ### Release Verification
 
-The current release is `0.25.0` and includes Phase 10.0 Personalized Exploration Journeys alongside Adaptive Learning Tracks, Research Workspaces, and Contextual Recommendation Scoring:
+The current package release is `0.25.0` and includes Phase 10.0 Personalized Exploration Journeys alongside Adaptive Learning Tracks, Research Workspaces, and Contextual Recommendation Scoring. Phase 10.1 adds difficulty-aware ordering and recommendations across journeys, tracks, missions, records, topics, and the Knowledge Map:
 
 ```bash
 cargo fmt -- --check
@@ -1010,7 +1011,7 @@ cargo test
 cargo build --release
 ```
 
-The release suite currently contains 76 Rust tests, including workspace, adaptive track, and personalized journey rendering coverage. Live public routes should respond successfully at:
+The release suite currently contains 78 Rust tests, including workspace, adaptive track, personalized journey, and adaptive difficulty rendering coverage. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
