@@ -90,7 +90,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
@@ -1002,7 +1002,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 ### Release Verification
 
-The current release is `0.26.0` and includes Phase 10.1 Adaptive Difficulty alongside Personalized Exploration Journeys, Adaptive Learning Tracks, Research Workspaces, and Contextual Recommendation Scoring:
+The current release is `0.27.0` and includes Phase 10.2 Adaptive & Expanded Research Workspaces alongside Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
 
 ```bash
 cargo fmt -- --check
