@@ -72,7 +72,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/explore/which-algorithm`, `/explore/recommend`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/explore/which-algorithm`, `/explore/recommend`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -161,7 +161,46 @@ Response:
     "GET /v1/math/qs",
     "POST /v1/math/qs",
     "GET /v1/math/squfof",
-    "POST /v1/math/squfof"
+    "POST /v1/math/squfof",
+    "GET /v1/factordb/lookup",
+    "GET /v1/factordb/status",
+    "GET /v1/factordb/history",
+    "GET /v1/factordb/stats",
+    "GET /v1/factordb/recent",
+    "GET /v1/factordb/methods",
+    "GET /v1/factordb/completions",
+    "GET /v1/factordb/dashboard",
+    "GET /factordb",
+    "GET /factordb/dashboard",
+    "GET /factordb/highlights",
+    "GET /factordb/recent",
+    "GET /factordb/partially-factored",
+    "GET /factordb/completions",
+    "GET /factordb/largest",
+    "GET /factordb/random",
+    "GET /factordb/methods",
+    "GET /factordb/collections",
+    "GET /factordb/collections/:slug",
+    "GET /factordb/workspaces",
+    "GET /factordb/workspaces/:slug",
+    "GET /factordb/topics",
+    "GET /factordb/topics/:slug",
+    "GET /factordb/learn",
+    "GET /factordb/learn/advanced",
+    "GET /factordb/timeline",
+    "GET /factordb/compare",
+    "GET /factordb/explore/which-algorithm",
+    "GET /factordb/explore/recommend",
+    "GET /factordb/guides",
+    "GET /factordb/guides/:slug",
+    "GET /factordb/missions",
+    "GET /factordb/paths",
+    "GET /factordb/map",
+    "GET /factordb/method/:method",
+    "GET /factordb/history/:n",
+    "GET /factordb/:n",
+    "POST /v1/factordb/submit",
+    "POST /v1/factordb/improve"
   ],
   "build_profile": "release",
   "environment": "production"
@@ -965,7 +1004,7 @@ cargo test
 cargo build --release
 ```
 
-The workspace implementation is covered by 75 Rust tests. Live public routes should respond successfully at:
+The release suite currently contains 75 Rust tests, including workspace rendering coverage. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
