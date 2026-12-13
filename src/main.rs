@@ -113,6 +113,8 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/collections/:slug",
     "GET /factordb/workspaces",
     "GET /factordb/workspaces/:slug",
+    "GET /factordb/tracks",
+    "GET /factordb/tracks/:slug",
     "GET /factordb/topics",
     "GET /factordb/topics/:slug",
     "GET /factordb/learn",
@@ -2084,6 +2086,23 @@ async fn factordb_workspace_page(Path(slug): Path<String>) -> Result<Html<String
     Ok(Html(html))
 }
 
+#[derive(Deserialize)]
+struct TrackQuery {
+    level: Option<String>,
+}
+
+async fn factordb_tracks_index_page(Query(q): Query<TrackQuery>) -> Html<String> {
+    Html(factordb_store().render_tracks_index_html(q.level.as_deref()))
+}
+
+async fn factordb_track_page(
+    Path(slug): Path<String>,
+    Query(q): Query<TrackQuery>,
+) -> Result<Html<String>, ApiError> {
+    let html = factordb_store().render_track_html(&slug, q.level.as_deref())?;
+    Ok(Html(html))
+}
+
 async fn factordb_collection_page(Path(slug): Path<String>) -> Result<Html<String>, ApiError> {
     let html = factordb_store().render_collection_html(&slug)?;
     Ok(Html(html))
@@ -2331,6 +2350,8 @@ fn app() -> Router {
         )
         .route("/factordb/workspaces", get(factordb_workspaces_index_page))
         .route("/factordb/workspaces/:slug", get(factordb_workspace_page))
+        .route("/factordb/tracks", get(factordb_tracks_index_page))
+        .route("/factordb/tracks/:slug", get(factordb_track_page))
         .route("/factordb/collections/:slug", get(factordb_collection_page))
         .route("/factordb/topics", get(factordb_topics_index_page))
         .route("/factordb/topics/:slug", get(factordb_topic_page))
@@ -2458,6 +2479,16 @@ mod tests {
             .unwrap()
             .iter()
             .any(|endpoint| endpoint == "GET /factordb/workspaces/:slug"));
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /factordb/tracks"));
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /factordb/tracks/:slug"));
     }
 
     #[tokio::test]
@@ -3770,6 +3801,11 @@ mod tests {
             "/factordb/workspaces/gnfs",
             "/factordb/workspaces/ecm",
             "/factordb/workspaces/rsa",
+            "/factordb/tracks",
+            "/factordb/tracks/foundations",
+            "/factordb/tracks/factorization",
+            "/factordb/tracks/rsa-gnfs",
+            "/factordb/tracks/rsa-gnfs?level=beginner",
             "/factordb/collections/mersenne",
             "/factordb/collections/rsa",
             "/factordb/collections/fermat",

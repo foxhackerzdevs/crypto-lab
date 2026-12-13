@@ -916,6 +916,7 @@ impl FactorDbStore {
       <a class="pill" href="factordb/methods">Methods</a>
       <a class="pill" href="factordb/collections">Collections</a>
       <a class="pill" href="factordb/workspaces">Research Workspaces</a>
+      <a class="pill" href="factordb/tracks">Learning Tracks</a>
       <a class="pill" href="factordb/topics">Topics</a>
       <a class="pill" href="factordb/learn">Learn</a>
       <a class="pill" href="factordb/recent">Recent</a>
@@ -948,6 +949,11 @@ impl FactorDbStore {
     <h2>Research Workspaces</h2>
     <p class="muted">Bring records, methods, guides, comparisons, and milestones together around one investigation.</p>
     <a class="pill" href="factordb/workspaces">Browse research workspaces</a>
+  </section>
+  <section class="panel">
+    <h2>Adaptive Learning Tracks</h2>
+    <p class="muted">Follow prerequisite-aware Foundations, Factorization, and RSA/GNFS tracks that adapt next recommendations to your experience level.</p>
+    <a class="pill" href="factordb/tracks">Browse learning tracks</a>
   </section>
   <section class="panel">
     <h2>Recent Records <a class="pill" style="float:right;font-weight:400" href="factordb/recent">All Recent →</a></h2>
@@ -3383,6 +3389,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../map">Knowledge Map</a>
+      <a class="pill" href="../tracks">Learning Tracks</a>
       <a class="pill" href="which-algorithm">Wizard</a>
       <a class="pill" href="../paths">Paths</a>
       <a class="pill" href="../missions">Missions</a>
@@ -3683,6 +3690,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="guides">Guides</a>
+      <a class="pill" href="tracks">Tracks</a>
       <a class="pill" href="map">Map</a>
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="explore/recommend">Recommend</a>
@@ -3876,6 +3884,7 @@ impl FactorDbStore {
       <p class="muted">Four curated routes through the FactorDB knowledge graph—choose a direction and follow it step by step</p>
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="tracks">Learning Tracks</a>
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="map">Knowledge Map</a>
       <a class="pill" href="guides">Guides</a>
@@ -4059,6 +4068,7 @@ impl FactorDbStore {
       <p class="muted">Curated dossiers for studying a factoring problem across the records, methods, and history connected in the FactorDB graph.</p>
     </div>
     <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="../tracks">Learning Tracks</a>
       <a class="pill" href="../map">Knowledge Map</a>
       <a class="pill" href="../guides">Research Guides</a>
       <a class="pill" href="../missions">Missions</a>
@@ -4417,6 +4427,453 @@ impl FactorDbStore {
         Ok(recommendations)
     }
 
+    pub fn render_tracks_index_html(&self, level: Option<&str>) -> String {
+        let selected_level = level.map(normalize_track_level);
+        let cards = TRACKS
+            .iter()
+            .map(|track| {
+                let effective_level = selected_level.unwrap_or(track.default_level);
+                let prereq_summary = track.prerequisites.join(" · ");
+                let href = format!("tracks/{}?level={}", track.slug, effective_level);
+                format!(
+                    "<article class=\"workspace-row\"><div class=\"workspace-row-title\"><span class=\"workspace-code\">{}</span><h2><a href=\"{}\">{}</a></h2></div><div><p>{}</p><p class=\"muted workspace-meta\">Default: {} · Selected: {} · {} topics · {} records · {} prereqs</p><p class=\"muted\" style=\"margin:0.25rem 0 0;font-size:0.86rem;\"><strong>Prerequisites:</strong> {}</p></div><a class=\"workspace-open\" href=\"{}\">Open track <span aria-hidden=\"true\">&rarr;</span></a><span class=\"workspace-focus\">{}</span></article>",
+                    html_escape(track.code),
+                    html_escape(&href),
+                    html_escape(track.title),
+                    html_escape(track.summary),
+                    html_escape(track_level_label(track.default_level)),
+                    html_escape(track_level_label(effective_level)),
+                    track.topics.len(),
+                    track.records.len(),
+                    track.prerequisites.len(),
+                    html_escape(&prereq_summary),
+                    html_escape(&href),
+                    html_escape(track.audience),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let sel = |expected: &str| -> &'static str {
+            if selected_level == Some(expected) {
+                " selected"
+            } else {
+                ""
+            }
+        };
+
+        format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adaptive Learning Tracks — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../factordb">&larr; FactorDB Index</a>
+      <h1>Adaptive Learning Tracks</h1>
+      <p class="muted">Prerequisite-driven Foundations, Factorization, and RSA/GNFS tracks that adapt next recommendations to your experience level.</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="map">Knowledge Map</a>
+      <a class="pill" href="workspaces">Research Workspaces</a>
+      <a class="pill" href="explore/recommend">Recommend</a>
+      <a class="pill" href="missions">Missions</a>
+    </nav>
+  </header>
+  <section class="panel">
+    <h2>Experience Level</h2>
+    <p class="muted" style="margin-top:0;">Select an experience level to tailor each track&rsquo;s curriculum order and next recommended nodes (stateless, no account required):</p>
+    <form class="wizard-form" method="get" action="tracks" style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
+      <label>
+        <span class="label">Level</span>
+        <select name="level">
+          <option value="beginner"{}>Beginner</option>
+          <option value="intermediate"{}>Intermediate</option>
+          <option value="advanced"{}>Advanced</option>
+        </select>
+      </label>
+      <button type="submit">Apply Level</button>
+      <a class="pill" href="tracks">Track Defaults</a>
+    </form>
+  </section>
+  <section class="workspace-directory" aria-label="Available learning tracks">
+    {cards}
+  </section>
+</main>
+</body>
+</html>"##,
+            sel("beginner"),
+            sel("intermediate"),
+            sel("advanced"),
+        )
+    }
+
+    pub fn render_track_html(&self, slug: &str, level: Option<&str>) -> Result<String, MathError> {
+        let track = TRACKS
+            .iter()
+            .find(|track| track.slug.eq_ignore_ascii_case(slug.trim()))
+            .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown learning track"))?;
+        let active_level = level
+            .map(normalize_track_level)
+            .unwrap_or(track.default_level);
+
+        let prereq_items: String = track
+            .prerequisites
+            .iter()
+            .map(|p| format!("<li>{}</li>", html_escape(p)))
+            .collect::<Vec<_>>()
+            .join("");
+
+        let prereq_track_links: String = track
+            .prereq_tracks
+            .iter()
+            .filter_map(|slug| TRACKS.iter().find(|t| t.slug == *slug))
+            .map(|t| {
+                format!(
+                    "<a class=\"pill\" href=\"{}?level={}\">&larr; Prerequisite: {}</a>",
+                    html_escape(t.slug),
+                    html_escape(active_level),
+                    html_escape(t.title),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let mut topic_order: Vec<&'static str> = track.topics.to_vec();
+        if active_level == "advanced" {
+            topic_order.reverse();
+        } else if active_level == "intermediate" && topic_order.len() > 2 {
+            topic_order.rotate_left(1);
+        }
+        let topic_rows: String = topic_order
+            .iter()
+            .filter_map(|tslug| TOPIC_DEFS.iter().find(|t| t.slug == *tslug))
+            .map(|t| {
+                format!(
+                    "<div class=\"card\"><a href=\"../topics/{}\"><strong>{}</strong></a><p class=\"muted\" style=\"margin:0.3rem 0 0;font-size:0.86rem;\">{}</p></div>",
+                    html_escape(t.slug),
+                    html_escape(t.title),
+                    html_escape(t.summary),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let mut record_order: Vec<&'static str> = track.records.to_vec();
+        if active_level == "advanced" {
+            record_order.reverse();
+        }
+        let mut record_rows = String::new();
+        for label in &record_order {
+            if let Some((record_label, n, detail)) = workspace_record_by_label(label) {
+                let status = self
+                    .lookup(n)
+                    .map(|r| status_label(r.record.status))
+                    .unwrap_or("U");
+                record_rows.push_str(&format!(
+                    "<tr><td><a href=\"../{}\"><strong>{}</strong></a></td><td><span class=\"badge badge-{}\">{}</span></td><td class=\"muted\">{}</td></tr>",
+                    html_escape(n),
+                    html_escape(record_label),
+                    status,
+                    status,
+                    html_escape(detail),
+                ));
+            }
+        }
+
+        let recommendations = self.track_recommendations(track, active_level)?;
+        let rec_cards: String = recommendations
+            .iter()
+            .map(|rec| {
+                format!(
+                    "<div class=\"card\" style=\"padding:0.65rem 0.85rem;\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:0.45rem;flex-wrap:wrap;\"><a href=\"{}\"><strong>{}</strong></a><span class=\"badge\">Score {}</span></div><div class=\"muted\" style=\"font-size:0.8rem;margin-top:0.25rem;\"><strong>Why?</strong> {}</div></div>",
+                    html_escape(&rec.href),
+                    html_escape(&rec.label),
+                    rec.score,
+                    html_escape(&rec.reason),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let level_pills: String = ["beginner", "intermediate", "advanced"]
+            .iter()
+            .map(|lvl| {
+                let active_style = if *lvl == active_level {
+                    " style=\"border-color:var(--accent);font-weight:700;\""
+                } else {
+                    ""
+                };
+                format!(
+                    "<a class=\"pill\" href=\"{}?level={lvl}\"{active_style}>{}</a>",
+                    html_escape(track.slug),
+                    html_escape(track_level_label(lvl)),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let sel = |expected: &str| -> &'static str {
+            if active_level == expected {
+                " selected"
+            } else {
+                ""
+            }
+        };
+
+        let next_track_link = track
+            .next_track
+            .and_then(|ns| TRACKS.iter().find(|t| t.slug == ns))
+            .map(|t| {
+                format!(
+                    "<a class=\"pill\" href=\"{}?level={}\">Next Track: {} &rarr;</a>",
+                    html_escape(t.slug),
+                    html_escape(active_level),
+                    html_escape(t.title),
+                )
+            })
+            .unwrap_or_default();
+
+        let level_note = match active_level {
+            "beginner" => "Beginner mode prioritizes conceptual foundations, smaller milestone records, and interactive entry tools.",
+            "advanced" => "Advanced mode prioritizes asymptotic crossovers, GNFS/ECM research dossiers, and landmark Challenge records.",
+            _ => "Intermediate mode balances algorithm mechanics, comparative trade-offs, and guided research missions.",
+        };
+
+        Ok(format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{} — Adaptive Learning Track</title>
+<style>{FACTORDB_CSS}</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div>
+      <a class="muted" href="../tracks?level={}">&larr; All Learning Tracks</a>
+      <h1>{}</h1>
+      <p class="muted">{}</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="../map">Knowledge Map</a>
+      <a class="pill" href="../workspaces">Workspaces</a>
+      <a class="pill" href="../explore/recommend?interest={}&amp;level={}">Recommend</a>
+    </nav>
+  </header>
+
+  <section class="panel">
+    <h2>1. Select Experience Level</h2>
+    <p class="muted" style="margin-top:0;">{level_note}</p>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-bottom:0.75rem;">
+      {level_pills}
+    </div>
+    <form class="wizard-form" method="get" action="{}" style="display:flex;gap:0.55rem;align-items:center;flex-wrap:wrap;">
+      <select name="level">
+        <option value="beginner"{}>Beginner</option>
+        <option value="intermediate"{}>Intermediate</option>
+        <option value="advanced"{}>Advanced</option>
+      </select>
+      <button type="submit">Update Recommendations</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>2. Prerequisites</h2>
+    <ul>{prereq_items}</ul>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{prereq_track_links} {next_track_link}</div>
+  </section>
+
+  <section class="panel">
+    <h2>3. Track Topics ({} Order)</h2>
+    <div class="stats-grid">{topic_rows}</div>
+  </section>
+
+  <section class="panel">
+    <h2>4. Benchmark Records</h2>
+    <table>
+      <thead><tr><th>Record</th><th>Status</th><th>Context</th></tr></thead>
+      <tbody>{record_rows}</tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>5. Next Recommended Content ({})</h2>
+    <p class="muted" style="margin-top:0;">Graph-scored next steps combining track topics, records, missions, and your selected experience level:</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0.6rem;">
+      {rec_cards}
+    </div>
+  </section>
+</main>
+</body>
+</html>"##,
+            html_escape(track.title),
+            html_escape(active_level),
+            html_escape(track.title),
+            html_escape(track.summary),
+            html_escape(track.recommend_interest),
+            html_escape(active_level),
+            html_escape(track.slug),
+            sel("beginner"),
+            sel("intermediate"),
+            sel("advanced"),
+            html_escape(track_level_label(active_level)),
+            html_escape(track_level_label(active_level)),
+        ))
+    }
+
+    fn track_recommendations(
+        &self,
+        track: &TrackDef,
+        level: &str,
+    ) -> Result<Vec<GraphRec>, MathError> {
+        let mut recommendations = Vec::new();
+        for label in track.records {
+            if let Some((_, n, _)) = workspace_record_by_label(label) {
+                let record = self.lookup(n)?;
+                for mut rec in recommend_for_record(&record) {
+                    rec.href = format!("../{}", rec.href);
+                    push_workspace_rec(&mut recommendations, rec);
+                }
+            }
+        }
+        for slug in track.topics {
+            if let Some(topic) = TOPIC_DEFS.iter().find(|t| t.slug == *slug) {
+                for rec in recommend_for_topic(topic) {
+                    push_workspace_rec(&mut recommendations, rec);
+                }
+            }
+        }
+        for mission_id in track.missions {
+            if let Some((idx, mission)) = MISSIONS
+                .iter()
+                .enumerate()
+                .find(|(_, m)| m.id == *mission_id)
+            {
+                for mut rec in recommend_for_mission(mission, idx) {
+                    if !rec.href.starts_with('#') {
+                        rec.href = format!("../{}", rec.href);
+                    } else {
+                        rec.href = format!("../missions{}", rec.href);
+                    }
+                    push_workspace_rec(&mut recommendations, rec);
+                }
+            }
+        }
+        for wslug in track.workspaces {
+            if let Some(w) = WORKSPACES.iter().find(|w| w.slug == *wslug) {
+                let bonus = if level == "advanced" { 5 } else { 2 };
+                push_workspace_rec(
+                    &mut recommendations,
+                    GraphRec {
+                        score: WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC + bonus,
+                        label: format!("Workspace: {}", w.title),
+                        href: format!("../workspaces/{}", w.slug),
+                        reason: if level == "advanced" {
+                            "Shared Workspace • Level Fit (Advanced, +5)".to_string()
+                        } else {
+                            "Shared Research Workspace".to_string()
+                        },
+                    },
+                );
+            }
+        }
+
+        let base = recommendations.iter().map(|r| r.score).max().unwrap_or(15);
+        match level {
+            "beginner" => {
+                push_workspace_rec(
+                    &mut recommendations,
+                    GraphRec {
+                        score: base + 3,
+                        label: "Foundations Learn (7 Lessons)".to_string(),
+                        href: "../learn".to_string(),
+                        reason: "Level Fit (Beginner, +6) • Core Curriculum".to_string(),
+                    },
+                );
+                push_workspace_rec(
+                    &mut recommendations,
+                    GraphRec {
+                        score: base + 2,
+                        label: "Algorithm Selection Wizard".to_string(),
+                        href: "../explore/which-algorithm".to_string(),
+                        reason: "Level Fit (Beginner, +4) • Guided Method Choice".to_string(),
+                    },
+                );
+            }
+            "intermediate" => {
+                push_workspace_rec(
+                    &mut recommendations,
+                    GraphRec {
+                        score: base + 3,
+                        label: "Compare Methods (Side-by-Side)".to_string(),
+                        href: "../compare".to_string(),
+                        reason: "Level Fit (Intermediate, +5) • Algorithm Trade-offs".to_string(),
+                    },
+                );
+                push_workspace_rec(
+                    &mut recommendations,
+                    GraphRec {
+                        score: base + 2,
+                        label: "Research Missions".to_string(),
+                        href: "../missions".to_string(),
+                        reason: "Level Fit (Intermediate, +4) • Applied Investigation".to_string(),
+                    },
+                );
+            }
+            _ => {
+                push_workspace_rec(
+                    &mut recommendations,
+                    GraphRec {
+                        score: base + 3,
+                        label: "Advanced Factoring Track".to_string(),
+                        href: "../learn/advanced".to_string(),
+                        reason: "Level Fit (Advanced, +6) • Case Studies".to_string(),
+                    },
+                );
+                push_workspace_rec(
+                    &mut recommendations,
+                    GraphRec {
+                        score: base + 2,
+                        label: "Knowledge Map (Centrality)".to_string(),
+                        href: "../map".to_string(),
+                        reason: "Level Fit (Advanced, +4) • Graph Centrality".to_string(),
+                    },
+                );
+            }
+        }
+
+        push_workspace_rec(
+            &mut recommendations,
+            GraphRec {
+                score: base + 1,
+                label: format!("Recommendation Engine ({})", track_level_label(level)),
+                href: format!(
+                    "../explore/recommend?interest={}&level={}",
+                    track.recommend_interest, level
+                ),
+                reason: format!("Adaptive Intent Route ({})", track_level_label(level)),
+            },
+        );
+
+        recommendations.retain(|rec| !rec.href.starts_with("../tracks/"));
+        recommendations.sort_by(|a, b| {
+            std::cmp::Reverse(a.score)
+                .cmp(&std::cmp::Reverse(b.score))
+                .then_with(|| a.label.cmp(&b.label))
+        });
+        recommendations.truncate(6);
+        Ok(recommendations)
+    }
+
     pub fn render_map_html(&self) -> String {
         let stats = self.stats();
         let col_pills: String = COLLECTIONS
@@ -4594,6 +5051,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="learn">Foundations Learn (7 Lessons)</a>
       <a class="pill" href="learn/advanced">Advanced Factoring Track + Case Studies</a>
+      <a class="pill" href="tracks">Adaptive Learning Tracks</a>
       <a class="pill" href="missions">Research Missions &amp; M127 Investigation</a>
       <a class="pill" href="paths">Exploration Paths (4 Routes)</a>
       <a class="pill" href="workspaces">Research Workspaces</a>
@@ -7182,6 +7640,100 @@ const WORKSPACES: &[ResearchWorkspaceDef] = &[
     },
 ];
 
+struct TrackDef {
+    slug: &'static str,
+    code: &'static str,
+    title: &'static str,
+    summary: &'static str,
+    audience: &'static str,
+    default_level: &'static str,
+    recommend_interest: &'static str,
+    prerequisites: &'static [&'static str],
+    prereq_tracks: &'static [&'static str],
+    next_track: Option<&'static str>,
+    topics: &'static [&'static str],
+    records: &'static [&'static str],
+    missions: &'static [&'static str],
+    workspaces: &'static [&'static str],
+}
+
+const TRACKS: &[TrackDef] = &[
+    TrackDef {
+        slug: "foundations",
+        code: "FND",
+        title: "Foundations Track",
+        summary: "Build intuition for primes, modular arithmetic, Pollard Rho, Dixon's random squares, Fermat numbers, and Mersenne proofs.",
+        audience: "Entry-level number theory & FactorDB concepts",
+        default_level: "beginner",
+        recommend_interest: "primes",
+        prerequisites: &[
+            "None — open entry point for FactorDB and computational number theory.",
+            "Basic familiarity with prime factorization and modular congruences (a ≡ b mod n).",
+        ],
+        prereq_tracks: &[],
+        next_track: Some("factorization"),
+        topics: &["pollard", "dixon", "squfof", "mersenne", "fermat"],
+        records: &["Lab-4d", "M11", "F5", "M127"],
+        missions: &["mission-3"],
+        workspaces: &[],
+    },
+    TrackDef {
+        slug: "factorization",
+        code: "FAC",
+        title: "Factorization Track",
+        summary: "Master output-sensitive and subexponential factoring: Pollard p - 1, Lenstra ECM, SQUFOF, and Quadratic Sieve.",
+        audience: "Intermediate algorithm selection & smoothness bounds",
+        default_level: "intermediate",
+        recommend_interest: "factorization",
+        prerequisites: &[
+            "Foundations Track (Pollard Rho, Dixon's congruence of squares, modular arithmetic).",
+            "Understanding of B-smooth numbers and elliptic curve group operations mod n.",
+        ],
+        prereq_tracks: &["foundations"],
+        next_track: Some("rsa-gnfs"),
+        topics: &["pollard-p1", "ecm", "qs", "dixon", "squfof"],
+        records: &["Lab-13d", "CF-32d", "F6", "F7", "M67"],
+        missions: &["mission-2", "mission-3"],
+        workspaces: &["ecm"],
+    },
+    TrackDef {
+        slug: "rsa-gnfs",
+        code: "RSA",
+        title: "RSA & GNFS Track",
+        summary: "Follow the RSA Factoring Challenge from MPQS benchmarks (RSA-100..129) across the 130-digit GNFS crossover to 512-bit RSA-155.",
+        audience: "Advanced cryptanalysis & number field sieving",
+        default_level: "advanced",
+        recommend_interest: "cryptography",
+        prerequisites: &[
+            "Factorization Track (ECM vs sieves, Quadratic Sieve factor bases, GF(2) linear algebra).",
+            "Comfort with subexponential complexity notation L_n[1/2, c] vs L_n[1/3, c].",
+        ],
+        prereq_tracks: &["factorization"],
+        next_track: None,
+        topics: &["rsa", "qs", "gnfs"],
+        records: &["RSA-100", "RSA-129", "RSA-130", "RSA-140", "RSA-150", "RSA-155"],
+        missions: &["mission-1"],
+        workspaces: &["rsa", "gnfs"],
+    },
+];
+
+fn normalize_track_level(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "beginner" => "beginner",
+        "intermediate" => "intermediate",
+        "advanced" => "advanced",
+        _ => "intermediate",
+    }
+}
+
+fn track_level_label(level: &str) -> &'static str {
+    match level {
+        "beginner" => "Beginner",
+        "advanced" => "Advanced",
+        _ => "Intermediate",
+    }
+}
+
 fn workspace_record_by_label(label: &str) -> Option<(&'static str, &'static str, &'static str)> {
     for collection in COLLECTIONS {
         if let Some((record_label, n, detail)) = collection
@@ -7583,6 +8135,29 @@ mod tests {
         assert!(rsa_workspace.contains("RSA-129"));
         assert!(rsa_workspace.contains("../timeline#milestone-1994"));
         assert!(store.render_workspace_html("unknown").is_err());
+        let tracks_index = store.render_tracks_index_html(None);
+        assert!(tracks_index.contains("Adaptive Learning Tracks"));
+        assert!(tracks_index.contains("tracks/foundations"));
+        assert!(tracks_index.contains("tracks/factorization"));
+        assert!(tracks_index.contains("tracks/rsa-gnfs"));
+        assert!(store.render_index_html().contains("factordb/tracks"));
+        let foundations_beg = store
+            .render_track_html("foundations", Some("beginner"))
+            .unwrap();
+        assert!(foundations_beg.contains("Foundations Track"));
+        assert!(foundations_beg.contains("Prerequisites"));
+        assert!(foundations_beg.contains("Foundations Learn (7 Lessons)"));
+        let rsa_adv = store
+            .render_track_html("rsa-gnfs", Some("advanced"))
+            .unwrap();
+        assert!(rsa_adv.contains("RSA &amp; GNFS Track"));
+        assert!(rsa_adv.contains("Advanced Factoring Track"));
+        assert!(rsa_adv.contains("Factorization Track"));
+        let rsa_beg = store
+            .render_track_html("rsa-gnfs", Some("beginner"))
+            .unwrap();
+        assert!(rsa_beg.contains("Foundations Learn (7 Lessons)"));
+        assert!(store.render_track_html("unknown", None).is_err());
         let wizard_html = store.render_explore_wizard_html("huge", "unknown", "yes", "normal");
         assert!(wizard_html.contains("Algorithm Selection Wizard"));
         assert!(wizard_html.contains("General Number Field Sieve (GNFS)"));

@@ -72,7 +72,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/explore/which-algorithm`, `/explore/recommend`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -183,6 +183,8 @@ Response:
     "GET /factordb/collections/:slug",
     "GET /factordb/workspaces",
     "GET /factordb/workspaces/:slug",
+    "GET /factordb/tracks",
+    "GET /factordb/tracks/:slug",
     "GET /factordb/topics",
     "GET /factordb/topics/:slug",
     "GET /factordb/learn",
@@ -981,6 +983,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 - **Explorer & Analytics**: `/factordb`, `/factordb/dashboard`, `/factordb/highlights`, `/factordb/recent`, `/factordb/partially-factored`, `/factordb/completions`, `/factordb/largest`, `/factordb/methods`, `/factordb/method/:method`, `/factordb/:n`, `/factordb/history/:n`
 - **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
 - **Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`gnfs`, `ecm`, `rsa`). Each dossier brings canonical FactorDB records together with connected topics, guides, comparisons, timeline milestones, missions, and graph-scored recommendations.
+- **Adaptive Learning Tracks**: `/factordb/tracks` and `/factordb/tracks/:slug` (`foundations`, `factorization`, `rsa-gnfs`). Prerequisite-driven guided tracks with selectable experience levels (`beginner`, `intermediate`, `advanced`) that reorder topics/records and adapt next recommended content from the FactorDB knowledge graph without requiring learner accounts or saved state.
 - **Learning & Exploration**:
   - `/factordb/learn` — 7-lesson Foundations curriculum with difficulty badges, challenges, `<details>` reveal-answer blocks, hints, and `foxmath` exercises
   - `/factordb/learn/advanced` — 7-lesson Advanced Factoring Track (`Pollard Rho` → `GNFS`) + interactive algorithm-selection Case Studies
@@ -1004,12 +1007,16 @@ cargo test
 cargo build --release
 ```
 
-The release suite currently contains 75 Rust tests, including workspace rendering coverage. Live public routes should respond successfully at:
+The release suite currently contains 75 Rust tests, including workspace and adaptive track rendering coverage. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
 - `/crypto-api/factordb/workspaces/ecm`
 - `/crypto-api/factordb/workspaces/rsa`
+- `/crypto-api/factordb/tracks`
+- `/crypto-api/factordb/tracks/foundations`
+- `/crypto-api/factordb/tracks/factorization`
+- `/crypto-api/factordb/tracks/rsa-gnfs`
 
 ### Snapshot Persistence
 
@@ -1074,7 +1081,7 @@ location /crypto-api/v1/math/ {
 }
 
 # Public FactorDB read endpoints and educational HTML routes; submit & improve require auth_basic below
-location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|workspaces(/[a-zA-Z0-9_-]+)?|explore/(which-algorithm|recommend)|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
+location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|workspaces(/[a-zA-Z0-9_-]+)?|tracks(/[a-zA-Z0-9_-]+)?|explore/(which-algorithm|recommend)|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
     rewrite ^/crypto-api(/.*)$ $1 break;
     proxy_pass http://127.0.0.1:8089;
 
