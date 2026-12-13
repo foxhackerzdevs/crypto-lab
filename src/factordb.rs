@@ -3390,6 +3390,7 @@ impl FactorDbStore {
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="../map">Knowledge Map</a>
       <a class="pill" href="../tracks">Learning Tracks</a>
+      <a class="pill" href="journey">Personalized Journeys</a>
       <a class="pill" href="which-algorithm">Wizard</a>
       <a class="pill" href="../paths">Paths</a>
       <a class="pill" href="../missions">Missions</a>
@@ -3458,6 +3459,539 @@ impl FactorDbStore {
             sel(norm_level, "advanced"),
             html_escape(&route_heading),
             html_escape(&route_summary),
+        )
+    }
+
+    pub fn render_explore_journey_html(&self, interest: &str, depth: &str) -> String {
+        #[derive(Clone, Copy)]
+        enum JourneyNode {
+            Track(&'static str),
+            Topic(&'static str),
+            Collection(&'static str),
+            Record(&'static str),
+            Mission(&'static str),
+            M127Investigation,
+            Timeline(&'static str),
+            Compare(&'static str),
+            Wizard,
+            Path(&'static str, &'static str),
+            Map,
+        }
+
+        #[derive(Clone, Copy)]
+        struct JourneyStepSpec {
+            node: JourneyNode,
+            why: &'static str,
+        }
+
+        struct JourneyStep {
+            kind: &'static str,
+            label: String,
+            href: String,
+            why: &'static str,
+        }
+
+        fn resolve_step(
+            node: JourneyNode,
+            track_level: &str,
+            why: &'static str,
+        ) -> Option<JourneyStep> {
+            let (kind, label, href) = match node {
+                JourneyNode::Track(slug) => {
+                    let track = TRACKS.iter().find(|track| track.slug == slug)?;
+                    (
+                        "Learning track",
+                        track.title.to_string(),
+                        format!("../tracks/{slug}?level={track_level}"),
+                    )
+                }
+                JourneyNode::Topic(slug) => {
+                    let topic = TOPIC_DEFS.iter().find(|topic| topic.slug == slug)?;
+                    (
+                        "Topic",
+                        topic_pill_label(topic.slug, topic.title),
+                        format!("../topics/{slug}"),
+                    )
+                }
+                JourneyNode::Collection(slug) => {
+                    let collection = COLLECTIONS
+                        .iter()
+                        .find(|collection| collection.slug == slug)?;
+                    (
+                        "Collection",
+                        collection_pill_label(collection.slug, collection.title),
+                        format!("../collections/{slug}"),
+                    )
+                }
+                JourneyNode::Record(label) => {
+                    let (record_label, n, _) = workspace_record_by_label(label)?;
+                    ("Record", record_label.to_string(), format!("../{n}"))
+                }
+                JourneyNode::Mission(id) => {
+                    let mission = MISSIONS.iter().find(|mission| mission.id == id)?;
+                    (
+                        "Research mission",
+                        mission_short_label(mission),
+                        format!("../missions#{id}"),
+                    )
+                }
+                JourneyNode::M127Investigation => (
+                    "Investigation",
+                    "Investigation: Why M127 Was Important".to_string(),
+                    "../missions#investigation-m127".to_string(),
+                ),
+                JourneyNode::Timeline(year) => (
+                    "Timeline",
+                    format!("Timeline milestone ({year})"),
+                    format!("../timeline#milestone-{year}"),
+                ),
+                JourneyNode::Compare(comparison) => {
+                    let label = match comparison {
+                        "pm1-vs-ecm" => "Compare: Pollard p - 1 vs ECM",
+                        "qs-vs-gnfs" => "Compare: QS vs GNFS",
+                        _ => return None,
+                    };
+                    (
+                        "Comparison",
+                        label.to_string(),
+                        format!("../compare#comparison-{comparison}"),
+                    )
+                }
+                JourneyNode::Wizard => (
+                    "Tool",
+                    "Algorithm Selection Wizard".to_string(),
+                    "../explore/which-algorithm".to_string(),
+                ),
+                JourneyNode::Path(slug, label) => (
+                    "Exploration path",
+                    label.to_string(),
+                    format!("../paths#{slug}"),
+                ),
+                JourneyNode::Map => (
+                    "Knowledge map",
+                    "Knowledge Map".to_string(),
+                    "../map".to_string(),
+                ),
+            };
+
+            Some(JourneyStep {
+                kind,
+                label,
+                href,
+                why,
+            })
+        }
+
+        const CRYPTO_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Track("foundations"),
+                why: "Start with the shared number-theory and factoring foundations.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("rsa"),
+                why: "Learn why balanced semiprimes anchor public-key cryptography.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Collection("rsa"),
+                why: "Follow the connected RSA Challenge benchmark collection.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("RSA-100"),
+                why: "Begin with the first 100-digit RSA Challenge milestone.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Mission("mission-1"),
+                why: "Work through the algorithm choice behind RSA-140.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("gnfs"),
+                why: "See how GNFS crossed the RSA-130 threshold and scaled further.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Compare("qs-vs-gnfs"),
+                why: "Compare the sieve regimes at their practical crossover.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("RSA-155"),
+                why: "Inspect the 512-bit GNFS landmark in the RSA collection.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Map,
+                why: "Continue from the connected topics, records, and methods.",
+            },
+        ];
+        const PRIME_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Topic("mersenne"),
+                why: "Start with Mersenne structure and the Lucas-Lehmer test.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("M127"),
+                why: "Open the 39-digit Mersenne prime proved by Lucas.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Timeline("1876"),
+                why: "Place Lucas's proof in its historical context.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::M127Investigation,
+                why: "Investigate why M127 shaped prime discovery for decades.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Collection("mersenne"),
+                why: "Compare the connected Mersenne prime and composite records.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("M67"),
+                why: "Contrast M127 with Cole's 1903 Mersenne factorization.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Path("path-primes", "Prime Discovery Path"),
+                why: "Follow the broader curated route through prime milestones.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Track("foundations"),
+                why: "Build further context with the Foundations curriculum.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Map,
+                why: "Explore the wider prime, method, and record connections.",
+            },
+        ];
+        const FACTORIZATION_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Wizard,
+                why: "Choose an algorithm using input size and factor hints.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("pollard"),
+                why: "Begin with Pollard Rho's cycle-based factor discovery.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("pollard-p1"),
+                why: "See how smooth p - 1 group orders can reveal a factor.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("ecm"),
+                why: "Follow ECM's use of varying elliptic-curve group orders.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Compare("pm1-vs-ecm"),
+                why: "Compare ECM with the fixed-group limitation of p - 1.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Mission("mission-2"),
+                why: "Apply the comparison to medium-factor discovery.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("gnfs"),
+                why: "Finish by seeing when large-input sieving becomes appropriate.",
+            },
+        ];
+        const FACTORIZATION_DEEP_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Track("foundations"),
+                why: "Establish prerequisites before comparing factoring methods.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Track("factorization"),
+                why: "Use the adaptive track to connect methods and records.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Wizard,
+                why: "Choose an algorithm using input size and factor hints.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("pollard"),
+                why: "Begin with Pollard Rho's cycle-based factor discovery.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("pollard-p1"),
+                why: "See how smooth p - 1 group orders can reveal a factor.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("ecm"),
+                why: "Follow ECM's use of varying elliptic-curve group orders.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Compare("pm1-vs-ecm"),
+                why: "Compare ECM with the fixed-group limitation of p - 1.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Mission("mission-2"),
+                why: "Apply the comparison to medium-factor discovery.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("gnfs"),
+                why: "See when large-input sieving becomes appropriate.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Compare("qs-vs-gnfs"),
+                why: "Extend the comparison to the QS-to-GNFS crossover.",
+            },
+        ];
+        const NUMBER_THEORY_STEPS: &[JourneyStepSpec] = &[
+            JourneyStepSpec {
+                node: JourneyNode::Track("foundations"),
+                why: "Start with shared concepts and computational number theory.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("fermat"),
+                why: "Explore Fermat numbers and their restricted prime divisors.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("F5"),
+                why: "See Euler's factorization of the first composite Fermat number.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Timeline("1732"),
+                why: "Connect F5 to Euler's 1732 proof.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Collection("fermat"),
+                why: "Follow related Fermat-number examples and factoring methods.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Mission("mission-3"),
+                why: "Trace the historical path from F5 to Cunningham records.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Topic("mersenne"),
+                why: "Compare another structured family linked to prime discovery.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Record("M127"),
+                why: "Inspect the Mersenne prime with a 75-year record.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Collection("cunningham"),
+                why: "See prime, probable-prime, and factorization states together.",
+            },
+            JourneyStepSpec {
+                node: JourneyNode::Map,
+                why: "Explore connected topics, records, and methods.",
+            },
+        ];
+
+        let norm_interest = match interest.trim().to_ascii_lowercase().as_str() {
+            "cryptography" | "factorization" | "primes" | "number-theory" => {
+                interest.trim().to_ascii_lowercase()
+            }
+            _ => "cryptography".to_string(),
+        };
+        let norm_depth = match depth.trim().to_ascii_lowercase().as_str() {
+            "quick" | "standard" | "deep" => depth.trim().to_ascii_lowercase(),
+            _ => "standard".to_string(),
+        };
+        let depth_label = match norm_depth.as_str() {
+            "quick" => "Quick Tour",
+            "deep" => "Deep Dive",
+            _ => "Standard Journey",
+        };
+        let duration = match norm_depth.as_str() {
+            "quick" => "~15 minutes",
+            "deep" => "2+ hours",
+            _ => "~45 minutes",
+        };
+        let track_level = match norm_depth.as_str() {
+            "quick" => "beginner",
+            "deep" => "advanced",
+            _ => "intermediate",
+        };
+        let interest_label = match norm_interest.as_str() {
+            "factorization" => "Factorization Algorithms",
+            "primes" => "Prime Discovery",
+            "number-theory" => "Number Theory",
+            _ => "Cryptography",
+        };
+        let (profile, topic_slugs): (&[JourneyStepSpec], &[&str]) = match norm_interest.as_str() {
+            "factorization" if norm_depth == "deep" => (
+                FACTORIZATION_DEEP_STEPS,
+                &["pollard", "pollard-p1", "ecm", "gnfs"],
+            ),
+            "factorization" => (
+                FACTORIZATION_STEPS,
+                &["pollard", "pollard-p1", "ecm", "gnfs"],
+            ),
+            "primes" => (PRIME_STEPS, &["mersenne"]),
+            "number-theory" => (NUMBER_THEORY_STEPS, &["fermat", "mersenne"]),
+            _ => (CRYPTO_STEPS, &["rsa", "gnfs"]),
+        };
+        let step_limit = match norm_depth.as_str() {
+            "quick" => 4,
+            "standard" => 7,
+            _ => usize::MAX,
+        };
+        let steps: Vec<JourneyStep> = profile
+            .iter()
+            .take(step_limit)
+            .map(|spec| {
+                resolve_step(spec.node, track_level, spec.why)
+                    .expect("journey step must reference a registered FactorDB node")
+            })
+            .collect();
+
+        let mut graph_recommendations = Vec::new();
+        for slug in topic_slugs {
+            let topic = TOPIC_DEFS
+                .iter()
+                .find(|topic| topic.slug == *slug)
+                .expect("journey interest must reference a registered graph topic");
+            for recommendation in recommend_for_topic(topic) {
+                push_workspace_rec(&mut graph_recommendations, recommendation);
+            }
+        }
+        graph_recommendations
+            .sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.label.cmp(&b.label)));
+        graph_recommendations.truncate(3);
+
+        let step_rows = steps
+            .iter()
+            .enumerate()
+            .map(|(index, step)| {
+                format!(
+                    "<li class=\"journey-step\"><div><span class=\"journey-kind\">Step {} · {}</span><br><a href=\"{}\"><strong>{}</strong></a></div><p>{}</p></li>",
+                    index + 1,
+                    html_escape(step.kind),
+                    html_escape(&step.href),
+                    html_escape(&step.label),
+                    html_escape(step.why),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        let graph_rows = graph_recommendations
+            .iter()
+            .map(|recommendation| {
+                format!(
+                    "<li><a href=\"{}\"><strong>{}</strong></a><p>{} · graph score {}</p></li>",
+                    html_escape(&recommendation.href),
+                    html_escape(&recommendation.label),
+                    html_escape(&recommendation.reason),
+                    recommendation.score,
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        let selected = |current: &str, expected: &str| -> &'static str {
+            if current == expected {
+                " selected"
+            } else {
+                ""
+            }
+        };
+        let bookmark_href = format!("journey?interest={}&depth={}", norm_interest, norm_depth);
+        let bookmark_path = format!(
+            "/factordb/explore/journey?interest={}&depth={}",
+            norm_interest, norm_depth
+        );
+
+        format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Personalized Exploration Journeys — FactorDB</title>
+<style>{FACTORDB_CSS}
+.journey-steps {{ margin: 0; padding-left: 1.65rem; }}
+.journey-step {{ padding: 0.7rem 0.45rem; border-bottom: 1px solid var(--border); }}
+.journey-step:last-child {{ border-bottom: 0; }}
+.journey-kind {{ color: var(--muted); font-size: 0.82rem; font-weight: 600; }}
+.journey-step p {{ margin: 0.25rem 0 0; color: var(--muted); font-size: 0.9rem; }}
+.journey-share {{ overflow-wrap: anywhere; }}
+.journey-steps a:focus-visible, .journey-share a:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }}
+@media (max-width: 640px) {{
+  .journey-page .top {{ display: block; }}
+  .journey-page .workspace-header-links {{ margin-top: 0.75rem; }}
+}}
+</style>
+</head>
+<body>
+<main class="wrap journey-page">
+  <header class="top">
+    <div>
+      <a class="muted" href="../../factordb">&larr; FactorDB Index</a>
+      <h1>Personalized Exploration Journeys</h1>
+      <p class="muted">Choose an interest and a time budget to build a shareable route through FactorDB's connected learning content.</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="../map">Knowledge Map</a>
+      <a class="pill" href="../tracks">Learning Tracks</a>
+      <a class="pill" href="recommend">Recommendations</a>
+      <a class="pill" href="../paths">Exploration Paths</a>
+    </nav>
+  </header>
+
+  <section class="panel">
+    <h2>Choose your journey</h2>
+    <form class="wizard-form" method="get" action="journey">
+      <div class="wizard-grid">
+        <label>
+          <span class="label">Interest</span>
+          <select name="interest">
+            <option value="cryptography"{}>Cryptography</option>
+            <option value="factorization"{}>Factorization Algorithms</option>
+            <option value="primes"{}>Prime Discovery</option>
+            <option value="number-theory"{}>Number Theory</option>
+          </select>
+        </label>
+        <label>
+          <span class="label">Depth</span>
+          <select name="depth">
+            <option value="quick"{}>Quick Tour</option>
+            <option value="standard"{}>Standard Journey</option>
+            <option value="deep"{}>Deep Dive</option>
+          </select>
+        </label>
+      </div>
+      <div style="margin-top:0.9rem;display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <button type="submit">Build journey</button>
+        <a class="pill" href="journey">Reset</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+      <h2 style="margin:0;">{}</h2>
+      <span class="badge">{}</span>
+    </div>
+    <p class="muted">An ordered route for {}. Start at the top and follow each link; this page works without JavaScript or an account.</p>
+    <ol class="journey-steps">{}</ol>
+  </section>
+
+  <section class="panel">
+    <h2>Why this journey?</h2>
+    <p>Built for <strong>{}</strong> at <strong>{}</strong> depth. The ordered stops use the existing topic, collection, record, mission, track, and timeline relationships to move from foundations to connected examples.</p>
+    <p class="muted">Related destinations are ranked from the FactorDB knowledge graph for the selected interest:</p>
+    <ul class="workspace-recommendations">{}</ul>
+  </section>
+
+  <section class="panel journey-share">
+    <h2>Continue later</h2>
+    <p class="muted">Bookmark or share this URL to reopen the same selections:</p>
+    <p><a href="{}"><code>{}</code></a></p>
+  </section>
+</main>
+</body>
+</html>"##,
+            selected(&norm_interest, "cryptography"),
+            selected(&norm_interest, "factorization"),
+            selected(&norm_interest, "primes"),
+            selected(&norm_interest, "number-theory"),
+            selected(&norm_depth, "quick"),
+            selected(&norm_depth, "standard"),
+            selected(&norm_depth, "deep"),
+            html_escape(&format!("{interest_label} · {depth_label}")),
+            html_escape(duration),
+            html_escape(interest_label),
+            step_rows,
+            html_escape(interest_label),
+            html_escape(depth_label),
+            graph_rows,
+            html_escape(&bookmark_href),
+            html_escape(&bookmark_path),
         )
     }
 
@@ -5052,6 +5586,7 @@ impl FactorDbStore {
       <a class="pill" href="learn">Foundations Learn (7 Lessons)</a>
       <a class="pill" href="learn/advanced">Advanced Factoring Track + Case Studies</a>
       <a class="pill" href="tracks">Adaptive Learning Tracks</a>
+      <a class="pill" href="explore/journey">Personalized Journeys</a>
       <a class="pill" href="missions">Research Missions &amp; M127 Investigation</a>
       <a class="pill" href="paths">Exploration Paths (4 Routes)</a>
       <a class="pill" href="workspaces">Research Workspaces</a>
@@ -7828,6 +8363,80 @@ fn workspace_contains_href(workspace: &ResearchWorkspaceDef, href: &str) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn personalized_journeys_match_interest_depth_and_graph_links() {
+        let store = FactorDbStore::new(None, 100);
+        let crypto = store.render_explore_journey_html("cryptography", "deep");
+        let crypto_stops = [
+            "Foundations Track",
+            "RSA Topic",
+            "RSA Collection",
+            "RSA-100",
+            "Mission: RSA-140",
+            "GNFS Topic",
+            "Compare: QS vs GNFS",
+            "RSA-155",
+            "Knowledge Map",
+        ];
+        let crypto_route = crypto
+            .split("<ol class=\"journey-steps\">")
+            .nth(1)
+            .and_then(|route| route.split("</ol>").next())
+            .expect("journey route list should be rendered");
+        let mut previous_position = 0;
+        for stop in crypto_stops {
+            let position = crypto_route
+                .find(stop)
+                .unwrap_or_else(|| panic!("missing {stop}"));
+            assert!(
+                position >= previous_position,
+                "journey out of order at {stop}"
+            );
+            previous_position = position;
+        }
+        assert_eq!(crypto.matches("class=\"journey-step\"").count(), 9);
+        assert!(crypto.contains("2+ hours"));
+        assert!(crypto.contains("journey?interest=cryptography&amp;depth=deep"));
+        assert!(crypto.contains("graph score"));
+        assert!(!crypto.contains("<script"));
+
+        let primes = store.render_explore_journey_html("primes", "quick");
+        assert_eq!(primes.matches("class=\"journey-step\"").count(), 4);
+        assert!(primes.contains("../timeline#milestone-1876"));
+        assert!(primes.contains("../missions#investigation-m127"));
+        assert!(primes.contains("~15 minutes"));
+
+        let factorization = store.render_explore_journey_html("factorization", "standard");
+        assert_eq!(factorization.matches("class=\"journey-step\"").count(), 7);
+        for stop in [
+            "Algorithm Selection Wizard",
+            "Pollard Rho Topic",
+            "Pollard p - 1 Topic",
+            "ECM Topic",
+            "Compare: Pollard p - 1 vs ECM",
+            "Mission: ECM vs p - 1",
+            "GNFS Topic",
+        ] {
+            assert!(factorization.contains(stop), "missing {stop}");
+        }
+
+        let factorization_deep = store.render_explore_journey_html("factorization", "deep");
+        assert_eq!(
+            factorization_deep.matches("class=\"journey-step\"").count(),
+            10
+        );
+        assert!(factorization_deep.contains("../tracks/factorization?level=advanced"));
+
+        let number_theory = store.render_explore_journey_html("number-theory", "deep");
+        assert_eq!(number_theory.matches("class=\"journey-step\"").count(), 10);
+        assert!(number_theory.contains("../timeline#milestone-1732"));
+        assert!(number_theory.contains("../collections/cunningham"));
+
+        let invalid = store.render_explore_journey_html("invalid", "invalid");
+        assert!(invalid.contains("Cryptography · Standard Journey"));
+        assert!(invalid.contains("journey?interest=cryptography&amp;depth=standard"));
+    }
 
     #[test]
     fn lookup_classifies_unit_prime_prp_and_composite_without_heavy_work() {

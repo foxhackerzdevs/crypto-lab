@@ -123,6 +123,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/compare",
     "GET /factordb/explore/which-algorithm",
     "GET /factordb/explore/recommend",
+    "GET /factordb/explore/journey",
     "GET /factordb/guides",
     "GET /factordb/guides/:slug",
     "GET /factordb/missions",
@@ -2161,6 +2162,19 @@ async fn factordb_explore_recommend_page(Query(q): Query<RecommendQuery>) -> Htm
     ))
 }
 
+#[derive(Deserialize)]
+struct JourneyQuery {
+    interest: Option<String>,
+    depth: Option<String>,
+}
+
+async fn factordb_explore_journey_page(Query(q): Query<JourneyQuery>) -> Html<String> {
+    Html(factordb_store().render_explore_journey_html(
+        q.interest.as_deref().unwrap_or("cryptography"),
+        q.depth.as_deref().unwrap_or("standard"),
+    ))
+}
+
 async fn factordb_guides_index_page() -> Html<String> {
     Html(factordb_store().render_guides_index_html())
 }
@@ -2369,6 +2383,10 @@ fn app() -> Router {
         .route(
             "/factordb/explore/recommend",
             get(factordb_explore_recommend_page),
+        )
+        .route(
+            "/factordb/explore/journey",
+            get(factordb_explore_journey_page),
         )
         .route("/factordb/guides", get(factordb_guides_index_page))
         .route("/factordb/guides/:slug", get(factordb_guide_page))
@@ -3827,6 +3845,11 @@ mod tests {
             "/factordb/explore/recommend",
             "/factordb/explore/recommend?interest=primes&level=beginner",
             "/factordb/explore/recommend?mode=surprise",
+            "/factordb/explore/journey",
+            "/factordb/explore/journey?interest=primes&depth=quick",
+            "/factordb/explore/journey?interest=factorization&depth=standard",
+            "/factordb/explore/journey?interest=cryptography&depth=deep",
+            "/factordb/explore/journey?interest=invalid&depth=invalid",
             "/factordb/guides",
             "/factordb/guides/rsa",
             "/factordb/guides/ecm",

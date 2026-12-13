@@ -72,7 +72,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -193,6 +193,7 @@ Response:
     "GET /factordb/compare",
     "GET /factordb/explore/which-algorithm",
     "GET /factordb/explore/recommend",
+    "GET /factordb/explore/journey",
     "GET /factordb/guides",
     "GET /factordb/guides/:slug",
     "GET /factordb/missions",
@@ -984,6 +985,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 - **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
 - **Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`gnfs`, `ecm`, `rsa`). Each dossier brings canonical FactorDB records together with connected topics, guides, comparisons, timeline milestones, missions, and graph-scored recommendations.
 - **Adaptive Learning Tracks**: `/factordb/tracks` and `/factordb/tracks/:slug` (`foundations`, `factorization`, `rsa-gnfs`). Prerequisite-driven guided tracks with selectable experience levels (`beginner`, `intermediate`, `advanced`) that reorder topics/records and adapt next recommended content from the FactorDB knowledge graph without requiring learner accounts or saved state.
+- **Personalized Exploration Journeys**: `/factordb/explore/journey`. A zero-JS, shareable GET form assembles ordered routes for cryptography, factorization, prime discovery, or number theory at quick, standard, or deep depth, with graph-ranked related destinations.
 - **Learning & Exploration**:
   - `/factordb/learn` — 7-lesson Foundations curriculum with difficulty badges, challenges, `<details>` reveal-answer blocks, hints, and `foxmath` exercises
   - `/factordb/learn/advanced` — 7-lesson Advanced Factoring Track (`Pollard Rho` → `GNFS`) + interactive algorithm-selection Case Studies
@@ -991,6 +993,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
   - `/factordb/compare` — Side-by-Side Algorithm Comparisons (`Rho vs p−1`, `p−1 vs ECM`, `Dixon vs QS`, `QS vs GNFS`)
   - `/factordb/explore/which-algorithm` — Zero-JS Algorithm Selection Wizard
   - `/factordb/explore/recommend` — Contextual graph recommendations with adaptive scoring
+  - `/factordb/explore/journey?interest=cryptography&depth=deep` — Personalized, bookmarkable exploration journey
   - `/factordb/guides` & `/factordb/guides/:slug` — Guided Research Paths (`rsa`, `ecm`, `gnfs`)
   - `/factordb/missions` — Research Missions (`RSA-140`, `ECM vs p−1`, `Euler -> Cunningham`) & `M127` Guided Investigation
   - `/factordb/paths` — Curated Exploration Paths (`Cryptography`, `Factorization`, `Prime Discovery`, `Fermat & Cunningham`)
@@ -1007,7 +1010,7 @@ cargo test
 cargo build --release
 ```
 
-The release suite currently contains 75 Rust tests, including workspace and adaptive track rendering coverage. Live public routes should respond successfully at:
+The release suite currently contains 76 Rust tests, including workspace, adaptive track, and personalized journey rendering coverage. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
@@ -1017,6 +1020,7 @@ The release suite currently contains 75 Rust tests, including workspace and adap
 - `/crypto-api/factordb/tracks/foundations`
 - `/crypto-api/factordb/tracks/factorization`
 - `/crypto-api/factordb/tracks/rsa-gnfs`
+- `/crypto-api/factordb/explore/journey?interest=primes&depth=quick`
 
 ### Snapshot Persistence
 
@@ -1081,7 +1085,7 @@ location /crypto-api/v1/math/ {
 }
 
 # Public FactorDB read endpoints and educational HTML routes; submit & improve require auth_basic below
-location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|workspaces(/[a-zA-Z0-9_-]+)?|tracks(/[a-zA-Z0-9_-]+)?|explore/(which-algorithm|recommend)|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
+location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|workspaces(/[a-zA-Z0-9_-]+)?|tracks(/[a-zA-Z0-9_-]+)?|explore/(which-algorithm|recommend|journey)|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
     rewrite ^/crypto-api(/.*)$ $1 break;
     proxy_pass http://127.0.0.1:8089;
 
