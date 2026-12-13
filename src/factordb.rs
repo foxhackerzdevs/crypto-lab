@@ -4759,6 +4759,11 @@ impl FactorDbStore {
     }
 
     pub fn render_workspaces_index_html(&self) -> String {
+        self.render_workspaces_index_html_at_level(None)
+    }
+
+    pub fn render_workspaces_index_html_at_level(&self, level: Option<&str>) -> String {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
         let rows = WORKSPACES
             .iter()
             .map(|workspace| {
@@ -4769,20 +4774,22 @@ impl FactorDbStore {
                     .map(|topic| html_escape(topic.title))
                     .collect::<Vec<_>>()
                     .join(" · ");
+                let href = format!("workspaces/{}?level={active_level}", workspace.slug);
                 format!(
-                    "<article class=\"workspace-row\"><div class=\"workspace-row-title\"><span class=\"workspace-code\">{}</span><h2><a href=\"workspaces/{}\">{}</a></h2></div><div><p>{}</p><p class=\"muted workspace-meta\">{} records · {} topics · {} guides</p></div><a class=\"workspace-open\" href=\"workspaces/{}\">Open dossier <span aria-hidden=\"true\">&rarr;</span></a><span class=\"workspace-focus\">{focus}</span></article>",
+                    "<article class=\"workspace-row\"><div class=\"workspace-row-title\"><span class=\"workspace-code\">{}</span><h2><a href=\"{}\">{}</a></h2></div><div><p>{}</p><p class=\"muted workspace-meta\">{} records · {} topics · {} guides</p></div><a class=\"workspace-open\" href=\"{}\">Open dossier <span aria-hidden=\"true\">&rarr;</span></a><span class=\"workspace-focus\">{focus}</span></article>",
                     html_escape(workspace.code),
-                    html_escape(workspace.slug),
+                    html_escape(&href),
                     html_escape(workspace.title),
                     html_escape(workspace.summary),
                     workspace.records.len(),
                     workspace.topics.len(),
                     workspace.guides.len(),
-                    html_escape(workspace.slug),
+                    html_escape(&href),
                 )
             })
             .collect::<Vec<_>>()
             .join("");
+        let level_form = render_level_form("workspaces", active_level, "Study level");
 
         format!(
             r#"<!doctype html>
@@ -4790,12 +4797,13 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Research Workspaces — FactorDB</title>
+<title>Research Workspaces, FactorDB</title>
 <style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
 <main class="wrap">
-  <header class="top">
+  <header class="top workspace-header">
     <div>
       <a class="muted" href="../factordb">&larr; FactorDB Index</a>
       <h1>Research Workspaces</h1>
@@ -4808,6 +4816,11 @@ impl FactorDbStore {
       <a class="pill" href="../missions">Missions</a>
     </nav>
   </header>
+  <section class="panel">
+    <h2>Study level</h2>
+    <p class="muted">Choose a level to tune each workspace's starting records and next steps.</p>
+    {level_form}
+  </section>
   <section class="workspace-directory" aria-label="Available research workspaces">
     {rows}
   </section>
@@ -4819,6 +4832,15 @@ impl FactorDbStore {
     }
 
     pub fn render_workspace_html(&self, slug: &str) -> Result<String, MathError> {
+        self.render_workspace_html_at_level(slug, None)
+    }
+
+    pub fn render_workspace_html_at_level(
+        &self,
+        slug: &str,
+        level: Option<&str>,
+    ) -> Result<String, MathError> {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
         let workspace = WORKSPACES
             .iter()
             .find(|workspace| workspace.slug.eq_ignore_ascii_case(slug.trim()))
@@ -4835,7 +4857,8 @@ impl FactorDbStore {
             ))?;
 
         let mut record_rows = String::new();
-        for label in workspace.records {
+        let record_labels = workspace_records_for_level(workspace, active_level);
+        for label in &record_labels {
             let (record_label, n, detail) = workspace_record_by_label(label).ok_or(MathError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Research workspace references an unknown FactorDB record",
@@ -4852,8 +4875,8 @@ impl FactorDbStore {
             ));
         }
 
-        let topic_rows = workspace
-            .topics
+        let topics = workspace_topics_for_level(workspace, active_level);
+        let topic_rows = topics
             .iter()
             .map(|slug| {
                 let topic =
@@ -4931,14 +4954,18 @@ impl FactorDbStore {
             .join("");
 
         let mut milestone_rows = String::new();
-        for milestone in workspace.milestones {
+        for milestone in workspace
+            .milestones
+            .iter()
+            .take(workspace_milestone_limit(active_level))
+        {
             let (record_label, n, _) =
                 workspace_record_by_label(milestone.record).ok_or(MathError(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Research workspace milestone references an unknown record",
                 ))?;
             milestone_rows.push_str(&format!(
-                "<li><a href=\"../timeline#milestone-{}\">{} &mdash; {}</a><a class=\"pill\" href=\"../{}\">{}</a></li>",
+                "<li><a href=\"../timeline#milestone-{}\">{}: {}</a><a class=\"pill\" href=\"../{}\">{}</a></li>",
                 html_escape(milestone.year),
                 html_escape(milestone.year),
                 html_escape(milestone.title),
@@ -4969,7 +4996,7 @@ impl FactorDbStore {
             .collect::<Result<Vec<_>, MathError>>()?
             .join("");
 
-        let recommendations = self.workspace_recommendations(workspace)?;
+        let recommendations = self.workspace_recommendations(workspace, active_level)?;
         let recommendation_rows = recommendations
             .iter()
             .map(|recommendation| {
@@ -5015,6 +5042,29 @@ impl FactorDbStore {
         } else {
             String::new()
         };
+        let lifecycle_section = if workspace.slug == "cunningham" {
+            let (title, description) = if active_level == "advanced" {
+                (
+                    "State transitions",
+                    "Trace how a Cunningham entry moves from an unresolved composite (C) through known factors (CF) to a complete factorization (FF), while probable primes (PRP) can later be proven (P).",
+                )
+            } else {
+                (
+                    "Lifecycle spotlight",
+                    "Use these FactorDB states to read the Cunningham records: unresolved composites, partial and complete factorizations, and probable or proven primes.",
+                )
+            };
+            format!(
+                "<section class=\"workspace-section\" id=\"lifecycle\"><h2>{title}</h2><p>{description}</p><ul class=\"workspace-links\"><li><span class=\"badge badge-C\">C</span><p>Composite; no factors are recorded yet.</p></li><li><span class=\"badge badge-CF\">CF</span><p>Composite; at least one factor is known, with a cofactor remaining.</p></li><li><span class=\"badge badge-FF\">FF</span><p>Fully factored into known factors.</p></li><li><span class=\"badge badge-PRP\">PRP</span><p>Probable prime; primality has not been proven by this service.</p></li><li><span class=\"badge badge-P\">P</span><p>Prime; proven prime status.</p></li></ul></section>"
+            )
+        } else {
+            String::new()
+        };
+        let level_form = render_level_form(
+            &format!("/factordb/workspaces/{}", workspace.slug),
+            active_level,
+            "Difficulty",
+        );
 
         Ok(format!(
             r##"<!doctype html>
@@ -5022,12 +5072,13 @@ impl FactorDbStore {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title} Workspace — FactorDB</title>
+<title>{title} Workspace, FactorDB</title>
 <style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
 </head>
 <body>
 <main class="wrap">
-  <header class="top">
+  <header class="top workspace-header">
     <div>
       <a class="muted" href="../workspaces">&larr; All Research Workspaces</a>
       <h1>{title} Workspace</h1>
@@ -5039,6 +5090,10 @@ impl FactorDbStore {
       <a class="pill" href="../timeline">Timeline</a>
     </nav>
   </header>
+  <section class="panel workspace-level-panel">
+    <div><h2>Adapt this workspace</h2><p class="muted">The selected level changes the starting records, timeline depth, and scored follow-ups.</p></div>
+    {level_form}
+  </section>
   <nav class="workspace-nav" aria-label="Workspace sections">
     <a href="#overview">Overview</a>
     <a href="#records">Key records</a>
@@ -5048,7 +5103,8 @@ impl FactorDbStore {
     {comparison_nav}
     <a href="#milestones">Timeline</a>
     {mission_nav}
-    <a href="#related">Related nodes</a>
+    {lifecycle_nav}
+    <a href="#related">Recommended next</a>
   </nav>
   <section class="workspace-section" id="overview">
     <h2>Why this area matters</h2>
@@ -5071,9 +5127,10 @@ impl FactorDbStore {
     <ol class="workspace-milestones">{milestone_rows}</ol>
   </section>
   {mission_section}
+  {lifecycle_section}
   <section class="workspace-section" id="related">
-    <h2>Related nodes</h2>
-    <p class="muted">Ranked from the existing record, topic, and mission graph connections.</p>
+    <h2>Recommended next</h2>
+    <p class="muted">Graph-ranked follow-ups for {level_label}; matching destinations receive a +3 Level Fit bonus.</p>
     <ol class="workspace-recommendations">{recommendation_rows}</ol>
   </section>
 </main>
@@ -5106,6 +5163,12 @@ impl FactorDbStore {
             } else {
                 "<a href=\"#missions\">Missions</a>".to_string()
             },
+            lifecycle_nav = if lifecycle_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#lifecycle\">Lifecycle</a>".to_string()
+            },
+            level_label = html_escape(track_level_label(active_level)),
             collection_section = collection_section,
             topic_rows = topic_rows,
             guide_section = guide_section,
@@ -5119,21 +5182,28 @@ impl FactorDbStore {
     fn workspace_recommendations(
         &self,
         workspace: &ResearchWorkspaceDef,
+        level: &str,
     ) -> Result<Vec<GraphRec>, MathError> {
         let mut recommendations = Vec::new();
-        for label in workspace.records {
+        for label in workspace_records_for_level(workspace, level) {
             let (_, n, _) = workspace_record_by_label(label).ok_or(MathError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Research workspace references an unknown FactorDB record",
             ))?;
             let record = self.lookup(n)?;
-            for recommendation in recommend_for_record(&record) {
+            for mut recommendation in recommend_for_record_at_level(&record, level) {
+                if strip_level_fit_contribution(&mut recommendation, level) {
+                    continue;
+                }
                 push_workspace_rec(&mut recommendations, recommendation);
             }
         }
-        for slug in workspace.topics {
-            if let Some(topic) = TOPIC_DEFS.iter().find(|topic| topic.slug == *slug) {
-                for recommendation in recommend_for_topic(topic) {
+        for slug in workspace_topics_for_level(workspace, level) {
+            if let Some(topic) = TOPIC_DEFS.iter().find(|topic| topic.slug == slug) {
+                for mut recommendation in recommend_for_topic_at_level(topic, level) {
+                    if strip_level_fit_contribution(&mut recommendation, level) {
+                        continue;
+                    }
                     push_workspace_rec(&mut recommendations, recommendation);
                 }
             }
@@ -5144,7 +5214,10 @@ impl FactorDbStore {
                 .enumerate()
                 .find(|(_, mission)| mission.id == *mission_id)
             {
-                for recommendation in recommend_for_mission(mission, idx) {
+                for mut recommendation in recommend_for_mission_at_level(mission, idx, level) {
+                    if strip_level_fit_contribution(&mut recommendation, level) {
+                        continue;
+                    }
                     push_workspace_rec(&mut recommendations, recommendation);
                 }
             }
@@ -5152,13 +5225,13 @@ impl FactorDbStore {
 
         recommendations
             .retain(|recommendation| !workspace_contains_href(workspace, &recommendation.href));
+        apply_level_fit(&mut recommendations, level, "../");
         recommendations.sort_by(|a, b| {
             std::cmp::Reverse(a.score)
                 .cmp(&std::cmp::Reverse(b.score))
                 .then_with(|| a.label.cmp(&b.label))
         });
-        recommendations.truncate(6);
-        Ok(recommendations)
+        Ok(select_level_fit_recommendations(&recommendations, 6))
     }
 
     pub fn render_tracks_index_html(&self, level: Option<&str>) -> String {
@@ -6955,6 +7028,8 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
   .workspace-open { grid-column: 2; grid-row: 2; }
   .workspace-milestones li { align-items: flex-start; flex-direction: column; }
   .workspace-header-links { max-width: 100%; }
+  .workspace-header { display: block; }
+  .workspace-header-links { margin-top: 0.75rem; }
 }
 "#;
 
@@ -7632,10 +7707,6 @@ fn recommend_for_record_at_level(res: &LookupResponse, level: &str) -> Vec<Graph
     );
     recs
 }
-fn recommend_for_topic(topic: &TopicDef) -> Vec<GraphRec> {
-    recommend_for_topic_at_level(topic, "intermediate")
-}
-
 fn recommend_for_topic_at_level(topic: &TopicDef, level: &str) -> Vec<GraphRec> {
     let level = normalize_track_level(level);
     let mut recs: Vec<GraphRec> = Vec::new();
@@ -7759,10 +7830,6 @@ fn recommend_for_topic_at_level(topic: &TopicDef, level: &str) -> Vec<GraphRec> 
             .then_with(|| a.label.cmp(&b.label))
     });
     recs
-}
-
-fn recommend_for_mission(mission: &MissionDef, idx: usize) -> Vec<GraphRec> {
-    recommend_for_mission_at_level(mission, idx, "intermediate")
 }
 
 fn recommend_for_mission_at_level(mission: &MissionDef, idx: usize, level: &str) -> Vec<GraphRec> {
@@ -8351,6 +8418,7 @@ struct ResearchWorkspaceDef {
     title: &'static str,
     summary: &'static str,
     records: &'static [&'static str],
+    beginner_records: &'static [&'static str],
     topics: &'static [&'static str],
     guides: &'static [&'static str],
     collections: &'static [&'static str],
@@ -8378,6 +8446,7 @@ const WORKSPACES: &[ResearchWorkspaceDef] = &[
         title: "General Number Field Sieve",
         summary: "Follow the algorithm that crossed the RSA-130 threshold and carried the RSA challenge through 512 bits.",
         records: &["RSA-130", "RSA-140", "RSA-150", "RSA-155"],
+        beginner_records: &["RSA-130"],
         topics: &["gnfs", "qs"],
         guides: &["gnfs"],
         collections: &["rsa"],
@@ -8411,6 +8480,7 @@ const WORKSPACES: &[ResearchWorkspaceDef] = &[
         title: "Elliptic Curve Method",
         summary: "Study how varying elliptic-curve group orders make ECM effective at finding medium-sized factors.",
         records: &["CF-32d", "Lab-13d", "M67"],
+        beginner_records: &["Lab-13d"],
         topics: &["ecm", "pollard-p1"],
         guides: &["ecm"],
         collections: &[],
@@ -8439,6 +8509,7 @@ const WORKSPACES: &[ResearchWorkspaceDef] = &[
         title: "RSA Factoring Challenge",
         summary: "Trace the benchmark sequence from MPQS through GNFS using its records, methods, and milestone missions.",
         records: &["RSA-100", "RSA-129", "RSA-130", "RSA-140", "RSA-150", "RSA-155"],
+        beginner_records: &["RSA-100"],
         topics: &["rsa", "gnfs", "qs"],
         guides: &["rsa", "gnfs"],
         collections: &["rsa"],
@@ -8475,6 +8546,123 @@ const WORKSPACES: &[ResearchWorkspaceDef] = &[
             },
         ],
         missions: &["mission-1"],
+    },
+    ResearchWorkspaceDef {
+        slug: "fermat",
+        code: "FERMAT",
+        title: "Fermat Numbers",
+        summary: "Follow the Fermat-number sequence from Euler's F5 factorization through F6 and F7.",
+        records: &["F5", "F6", "F7"],
+        beginner_records: &["F5"],
+        topics: &["fermat", "pollard-p1", "ecm", "cunningham"],
+        guides: &["ecm"],
+        collections: &["fermat", "cunningham"],
+        comparisons: &[WorkspaceComparisonDef {
+            anchor: "comparison-pm1-vs-ecm",
+            title: "Pollard p - 1 vs Lenstra ECM",
+            summary: "Compare fixed-group smoothness on F6 with ECM's changing curve group orders.",
+        }],
+        milestones: &[
+            WorkspaceMilestoneDef {
+                year: "1732",
+                title: "Euler factors F5",
+                record: "F5",
+            },
+            WorkspaceMilestoneDef {
+                year: "1880",
+                title: "Landry factors F6",
+                record: "F6",
+            },
+            WorkspaceMilestoneDef {
+                year: "1970",
+                title: "Morrison and Brillhart factor F7",
+                record: "F7",
+            },
+        ],
+        missions: &["mission-3"],
+    },
+    ResearchWorkspaceDef {
+        slug: "mersenne",
+        code: "MERSENNE",
+        title: "Mersenne Primes",
+        summary: "Connect Lucas-Lehmer prime proofs with the historic discovery and factorization of Mersenne numbers.",
+        records: &["M31", "M61", "M67", "M127"],
+        beginner_records: &["M31"],
+        topics: &["mersenne", "pollard", "ecm"],
+        guides: &["ecm"],
+        collections: &["mersenne"],
+        comparisons: &[WorkspaceComparisonDef {
+            anchor: "comparison-pm1-vs-ecm",
+            title: "Pollard p - 1 vs Lenstra ECM",
+            summary: "Compare factor-finding strategies on composite Mersenne numbers.",
+        }],
+        milestones: &[
+            WorkspaceMilestoneDef {
+                year: "1876",
+                title: "Lucas proves M127 prime",
+                record: "M127",
+            },
+            WorkspaceMilestoneDef {
+                year: "1903",
+                title: "Cole factors M67",
+                record: "M67",
+            },
+        ],
+        missions: &["mission-2"],
+    },
+    ResearchWorkspaceDef {
+        slug: "cunningham",
+        code: "CUNNINGHAM",
+        title: "Cunningham Project",
+        summary: "Study b^n plus or minus 1 through algebraic splits, prime testing, and the FactorDB status lifecycle.",
+        records: &[
+            "2^32 - 1",
+            "2^61 - 1",
+            "2^64 + 1",
+            "2^89 - 1",
+            "2^96 + 1",
+            "10^12 + 1",
+            "M127",
+        ],
+        beginner_records: &["2^32 - 1", "2^61 - 1", "2^64 + 1"],
+        topics: &["cunningham", "fermat", "pollard-p1", "ecm"],
+        guides: &["ecm", "gnfs"],
+        collections: &["cunningham", "fermat"],
+        comparisons: &[
+            WorkspaceComparisonDef {
+                anchor: "comparison-pm1-vs-ecm",
+                title: "Pollard p - 1 vs Lenstra ECM",
+                summary: "See how changing group orders improve factor discovery.",
+            },
+            WorkspaceComparisonDef {
+                anchor: "comparison-qs-vs-gnfs",
+                title: "Quadratic Sieve vs General Number Field Sieve",
+                summary: "Compare sieve choices after algebraic splitting leaves a hard cofactor.",
+            },
+        ],
+        milestones: &[
+            WorkspaceMilestoneDef {
+                year: "1732",
+                title: "Euler factors F5",
+                record: "F5",
+            },
+            WorkspaceMilestoneDef {
+                year: "1880",
+                title: "Landry factors F6",
+                record: "F6",
+            },
+            WorkspaceMilestoneDef {
+                year: "1970",
+                title: "Morrison and Brillhart factor F7",
+                record: "F7",
+            },
+            WorkspaceMilestoneDef {
+                year: "1974",
+                title: "Pollard introduces the p - 1 method",
+                record: "M29",
+            },
+        ],
+        missions: &["mission-3"],
     },
 ];
 
@@ -8584,15 +8772,46 @@ fn topic_difficulty_rank(slug: &str) -> u8 {
 
 fn record_difficulty_rank(label: &str) -> usize {
     match label {
-        "Lab-4d" | "M11" | "F5" => 1,
-        "Lab-13d" => 2,
-        "CF-32d" | "F6" | "F7" | "M67" => 3,
-        "M127" => 4,
+        "Lab-4d" | "M11" | "M31" | "F5" | "2^32 - 1" => 1,
+        "Lab-13d" | "M61" | "F6" | "10^12 + 1" => 2,
+        "CF-32d" | "F7" | "M67" | "2^64 + 1" => 3,
+        "M127" | "2^89 - 1" => 4,
+        "2^96 + 1" => 5,
         _ => label
             .strip_prefix("RSA-")
             .and_then(|digits| digits.parse::<usize>().ok())
             .map(|digits| digits + 100)
             .unwrap_or(3),
+    }
+}
+
+fn workspace_records_for_level(workspace: &ResearchWorkspaceDef, level: &str) -> Vec<&'static str> {
+    let mut records = if level == "beginner" {
+        workspace.beginner_records.to_vec()
+    } else {
+        workspace.records.to_vec()
+    };
+    if level == "advanced" {
+        records.sort_by_key(|label| std::cmp::Reverse(record_difficulty_rank(label)));
+    }
+    records
+}
+
+fn workspace_topics_for_level(workspace: &ResearchWorkspaceDef, level: &str) -> Vec<&'static str> {
+    let mut topics = workspace.topics.to_vec();
+    if level == "beginner" {
+        topics.truncate(1);
+    } else if level == "advanced" {
+        topics.sort_by_key(|slug| std::cmp::Reverse(topic_difficulty_rank(slug)));
+    }
+    topics
+}
+
+fn workspace_milestone_limit(level: &str) -> usize {
+    match level {
+        "beginner" => 1,
+        "advanced" => usize::MAX,
+        _ => 2,
     }
 }
 
@@ -9224,6 +9443,10 @@ mod tests {
         assert!(workspaces_index.contains("workspaces/gnfs"));
         assert!(workspaces_index.contains("workspaces/ecm"));
         assert!(workspaces_index.contains("workspaces/rsa"));
+        assert!(workspaces_index.contains("workspaces/fermat"));
+        assert!(workspaces_index.contains("workspaces/mersenne"));
+        assert!(workspaces_index.contains("workspaces/cunningham"));
+        assert!(workspaces_index.contains("name=\"level\""));
         assert!(store.render_index_html().contains("factordb/workspaces"));
         let gnfs_workspace = store.render_workspace_html("gnfs").unwrap();
         assert!(gnfs_workspace.contains("RSA-130"));
@@ -9232,7 +9455,8 @@ mod tests {
         assert!(gnfs_workspace.contains("../compare#comparison-qs-vs-gnfs"));
         assert!(gnfs_workspace.contains("../timeline#milestone-1996"));
         assert!(gnfs_workspace.contains("../missions#mission-1"));
-        assert!(gnfs_workspace.contains("Related nodes"));
+        assert!(gnfs_workspace.contains("Recommended next"));
+        assert!(gnfs_workspace.contains("Level Fit (Intermediate, +3)"));
         let ecm_workspace = store.render_workspace_html("ecm").unwrap();
         assert!(ecm_workspace.contains("CF-32d"));
         assert!(ecm_workspace.contains("Research Guide: Lenstra ECM"));
@@ -9244,6 +9468,73 @@ mod tests {
         assert!(rsa_workspace.contains("RSA Challenge &amp; Educational Semiprimes"));
         assert!(rsa_workspace.contains("RSA-129"));
         assert!(rsa_workspace.contains("../timeline#milestone-1994"));
+        let fermat_beginner = store
+            .render_workspace_html_at_level("fermat", Some("beginner"))
+            .unwrap();
+        let beginner_records = fermat_beginner
+            .split("id=\"records\">")
+            .nth(1)
+            .and_then(|section| section.split("</section>").next())
+            .expect("Fermat beginner records should render");
+        assert!(beginner_records.contains(">F5</a>"));
+        assert!(!beginner_records.contains(">F6</a>"));
+        assert!(!beginner_records.contains(">F7</a>"));
+        assert!(fermat_beginner.contains("../timeline#milestone-1732"));
+        assert!(fermat_beginner.contains("Level Fit (Beginner, +3)"));
+
+        let fermat_advanced = store
+            .render_workspace_html_at_level("fermat", Some("advanced"))
+            .unwrap();
+        let advanced_records = fermat_advanced
+            .split("id=\"records\">")
+            .nth(1)
+            .and_then(|section| section.split("</section>").next())
+            .expect("Fermat advanced records should render");
+        for label in ["F5", "F6", "F7"] {
+            assert!(advanced_records.contains(&format!(">{label}</a>")));
+        }
+        for year in ["1732", "1880", "1970"] {
+            assert!(fermat_advanced.contains(&format!("../timeline#milestone-{year}")));
+        }
+        for topic in ["fermat", "pollard-p1", "ecm", "cunningham"] {
+            assert!(fermat_advanced.contains(&format!("../topics/{topic}")));
+        }
+        assert!(fermat_advanced.contains("../missions#mission-3"));
+
+        let cunningham_beginner = store
+            .render_workspace_html_at_level("cunningham", Some("beginner"))
+            .unwrap();
+        assert!(cunningham_beginner.contains("Lifecycle spotlight"));
+        let beginner_topics = cunningham_beginner
+            .split("id=\"topics\">")
+            .nth(1)
+            .and_then(|section| section.split("</section>").next())
+            .expect("Cunningham beginner topic should render");
+        assert!(beginner_topics.contains("../topics/cunningham"));
+        assert!(!beginner_topics.contains("../topics/fermat"));
+        for status in ["P", "PRP", "CF", "FF"] {
+            assert!(cunningham_beginner.contains(&format!("badge-{status}")));
+        }
+        let cunningham_advanced = store
+            .render_workspace_html_at_level("cunningham", Some("advanced"))
+            .unwrap();
+        assert!(cunningham_advanced.contains("State transitions"));
+        assert!(cunningham_advanced.contains("C) through known factors (CF)"));
+        assert!(cunningham_advanced.contains("Recommended next"));
+
+        let fermat_workspace = WORKSPACES
+            .iter()
+            .find(|workspace| workspace.slug == "fermat")
+            .expect("Fermat workspace should be registered");
+        let fermat_recommendations = store
+            .workspace_recommendations(fermat_workspace, "advanced")
+            .unwrap();
+        assert!(fermat_recommendations
+            .iter()
+            .any(|recommendation| recommendation.reason.contains("Level Fit (Advanced, +3)")));
+        assert!(fermat_recommendations
+            .iter()
+            .all(|recommendation| recommendation.reason.matches("Level Fit").count() <= 1));
         assert!(store.render_workspace_html("unknown").is_err());
         let tracks_index = store.render_tracks_index_html(None);
         assert!(tracks_index.contains("Adaptive Learning Tracks"));

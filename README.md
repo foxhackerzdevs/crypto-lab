@@ -983,7 +983,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 - **Explorer & Analytics**: `/factordb`, `/factordb/dashboard`, `/factordb/highlights`, `/factordb/recent`, `/factordb/partially-factored`, `/factordb/completions`, `/factordb/largest`, `/factordb/methods`, `/factordb/method/:method`, `/factordb/:n`, `/factordb/history/:n`
 - **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
-- **Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`gnfs`, `ecm`, `rsa`). Each dossier brings canonical FactorDB records together with connected topics, guides, comparisons, timeline milestones, missions, and graph-scored recommendations.
+- **Adaptive Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`rsa`, `gnfs`, `ecm`, `fermat`, `mersenne`, `cunningham`). Add `?level=beginner|intermediate|advanced` to curate starting records, order topics, adjust timeline depth, and rank explainable `+3 Level Fit` follow-ups. Cunningham includes a FactorDB status lifecycle guide.
 - **Adaptive Learning Tracks**: `/factordb/tracks` and `/factordb/tracks/:slug` (`foundations`, `factorization`, `rsa-gnfs`). Prerequisite-driven tracks reorder topics and benchmark records by beginner, intermediate, or advanced difficulty, then adapt graph-ranked follow-ups with an explainable `+3 Level Fit` score.
 - **Personalized Exploration Journeys**: `/factordb/explore/journey`. A zero-JS, shareable GET form assembles ordered routes for cryptography, factorization, prime discovery, or number theory by interest, time depth, and difficulty (`beginner`, `intermediate`, `advanced`).
 - **Difficulty-Aware Recommendations**: `/factordb/topics/:slug?level=...`, `/factordb/:n?level=...`, `/factordb/missions?level=...`, and `/factordb/map?level=...` expose level selectors and explainable, difficulty-matched graph recommendations.
@@ -1017,6 +1017,9 @@ The release suite currently contains 78 Rust tests, including workspace, adaptiv
 - `/crypto-api/factordb/workspaces/gnfs`
 - `/crypto-api/factordb/workspaces/ecm`
 - `/crypto-api/factordb/workspaces/rsa`
+- `/crypto-api/factordb/workspaces/fermat?level=beginner`
+- `/crypto-api/factordb/workspaces/mersenne?level=intermediate`
+- `/crypto-api/factordb/workspaces/cunningham?level=advanced`
 - `/crypto-api/factordb/tracks`
 - `/crypto-api/factordb/tracks/foundations`
 - `/crypto-api/factordb/tracks/factorization`

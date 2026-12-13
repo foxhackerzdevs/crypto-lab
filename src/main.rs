@@ -2078,12 +2078,26 @@ async fn factordb_collections_index_page() -> Html<String> {
     Html(factordb_store().render_collections_index_html())
 }
 
-async fn factordb_workspaces_index_page() -> Html<String> {
-    Html(factordb_store().render_workspaces_index_html())
+async fn factordb_workspaces_index_page(Query(q): Query<TrackQuery>) -> Html<String> {
+    let store = factordb_store();
+    let html = if let Some(level) = q.level.as_deref() {
+        store.render_workspaces_index_html_at_level(Some(level))
+    } else {
+        store.render_workspaces_index_html()
+    };
+    Html(html)
 }
 
-async fn factordb_workspace_page(Path(slug): Path<String>) -> Result<Html<String>, ApiError> {
-    let html = factordb_store().render_workspace_html(&slug)?;
+async fn factordb_workspace_page(
+    Path(slug): Path<String>,
+    Query(q): Query<TrackQuery>,
+) -> Result<Html<String>, ApiError> {
+    let store = factordb_store();
+    let html = if let Some(level) = q.level.as_deref() {
+        store.render_workspace_html_at_level(&slug, Some(level))?
+    } else {
+        store.render_workspace_html(&slug)?
+    };
     Ok(Html(html))
 }
 
@@ -3847,6 +3861,12 @@ mod tests {
             "/factordb/workspaces/gnfs",
             "/factordb/workspaces/ecm",
             "/factordb/workspaces/rsa",
+            "/factordb/workspaces/fermat",
+            "/factordb/workspaces/fermat?level=beginner",
+            "/factordb/workspaces/fermat?level=advanced",
+            "/factordb/workspaces/mersenne?level=intermediate",
+            "/factordb/workspaces/cunningham?level=advanced",
+            "/factordb/workspaces?level=beginner",
             "/factordb/tracks",
             "/factordb/tracks/foundations",
             "/factordb/tracks/factorization",
