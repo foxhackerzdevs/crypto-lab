@@ -4246,7 +4246,7 @@ impl FactorDbStore {
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="paths">Exploration Paths</a>
       <a class="pill" href="missions">Missions</a>
-      <a class="pill" href="../map#workbenches">Research Workbenches</a>
+      <a class="pill" href="map#workbenches">Research Workbenches</a>
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
     </div>
@@ -4821,7 +4821,7 @@ impl FactorDbStore {
                     .collect::<Vec<_>>()
                     .join(" · ");
                 let href = format!("workspaces/{}?level={active_level}", workspace.slug);
-                let workbench_href = format!("../workbench/{}?level={active_level}", workspace.slug);
+                let workbench_href = format!("workbench/{}?level={active_level}", workspace.slug);
                 format!(
                     "<article class=\"workspace-row\"><div class=\"workspace-row-title\"><span class=\"workspace-code\">{}</span><h2><a href=\"{}\">{}</a></h2></div><div><p>{}</p><p class=\"muted workspace-meta\">{} records · {} topics · {} guides</p><p><a href=\"{}\">Open Research Workbench</a></p></div><a class=\"workspace-open\" href=\"{}\">Open dossier <span aria-hidden=\"true\">&rarr;</span></a><span class=\"workspace-focus\">{focus}</span></article>",
                     html_escape(workspace.code),
@@ -4858,10 +4858,10 @@ impl FactorDbStore {
       <p class="muted">Curated dossiers for studying a factoring problem across the records, methods, and history connected in the FactorDB graph.</p>
     </div>
     <nav class="workspace-header-links" aria-label="Related FactorDB pages">
-      <a class="pill" href="../tracks">Learning Tracks</a>
-      <a class="pill" href="../map">Knowledge Map</a>
-      <a class="pill" href="../guides">Research Guides</a>
-      <a class="pill" href="../missions">Missions</a>
+      <a class="pill" href="tracks">Learning Tracks</a>
+      <a class="pill" href="map">Knowledge Map</a>
+      <a class="pill" href="guides">Research Guides</a>
+      <a class="pill" href="missions">Missions</a>
     </nav>
   </header>
   <section class="panel">
@@ -10274,7 +10274,12 @@ mod tests {
         assert!(workspaces_index.contains("workspaces/fermat"));
         assert!(workspaces_index.contains("workspaces/mersenne"));
         assert!(workspaces_index.contains("workspaces/cunningham"));
-        assert!(workspaces_index.contains("../workbench/gnfs?level=intermediate"));
+        assert!(workspaces_index.contains("href=\"workbench/gnfs?level=intermediate\""));
+        assert!(!workspaces_index.contains("href=\"../workbench/"));
+        assert!(workspaces_index.contains("href=\"tracks\""));
+        assert!(store
+            .render_guides_index_html()
+            .contains("href=\"map#workbenches\""));
         assert!(workspaces_index.contains("name=\"level\""));
         assert!(store.render_index_html().contains("factordb/workspaces"));
         let gnfs_workspace = store.render_workspace_html("gnfs").unwrap();
