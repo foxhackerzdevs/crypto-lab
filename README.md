@@ -90,7 +90,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
@@ -1005,7 +1005,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 ### Release Verification
 
-The current release is `0.28.0` and includes Phase 11.0 Research Workbench alongside Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
+The current release is `0.29.0` and includes Phase 11.1 Cross-Workspace Research Network alongside Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
 
 ```bash
 cargo fmt -- --check
