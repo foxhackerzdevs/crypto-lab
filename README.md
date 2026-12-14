@@ -72,7 +72,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/workbench/:slug`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -183,6 +183,7 @@ Response:
     "GET /factordb/collections/:slug",
     "GET /factordb/workspaces",
     "GET /factordb/workspaces/:slug",
+    "GET /factordb/workbench/:slug",
     "GET /factordb/tracks",
     "GET /factordb/tracks/:slug",
     "GET /factordb/topics",
@@ -984,6 +985,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 - **Explorer & Analytics**: `/factordb`, `/factordb/dashboard`, `/factordb/highlights`, `/factordb/recent`, `/factordb/partially-factored`, `/factordb/completions`, `/factordb/largest`, `/factordb/methods`, `/factordb/method/:method`, `/factordb/:n`, `/factordb/history/:n`
 - **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
 - **Adaptive Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`rsa`, `gnfs`, `ecm`, `fermat`, `mersenne`, `cunningham`). Add `?level=beginner|intermediate|advanced` to curate starting records, order topics, adjust timeline depth, and rank explainable `+3 Level Fit` follow-ups. Cunningham includes a FactorDB status lifecycle guide.
+- **Research Workbench (Phase 11.0)**: `/factordb/workbench/:slug` (`gnfs`, `ecm`, `rsa`, `fermat`, `mersenne`, `cunningham`). Builds a level-aware research dossier from the same graph-linked records, topics, guides, collections, milestones, missions, and comparisons, with scored, explainable next steps. Entry links are integrated into the Knowledge Map, related workspaces, guides, tracks, missions, and Recommendation Engine.
 - **Adaptive Learning Tracks**: `/factordb/tracks` and `/factordb/tracks/:slug` (`foundations`, `factorization`, `rsa-gnfs`). Prerequisite-driven tracks reorder topics and benchmark records by beginner, intermediate, or advanced difficulty, then adapt graph-ranked follow-ups with an explainable `+3 Level Fit` score.
 - **Personalized Exploration Journeys**: `/factordb/explore/journey`. A zero-JS, shareable GET form assembles ordered routes for cryptography, factorization, prime discovery, or number theory by interest, time depth, and difficulty (`beginner`, `intermediate`, `advanced`).
 - **Difficulty-Aware Recommendations**: `/factordb/topics/:slug?level=...`, `/factordb/:n?level=...`, `/factordb/missions?level=...`, and `/factordb/map?level=...` expose level selectors and explainable, difficulty-matched graph recommendations.
@@ -1011,7 +1013,7 @@ cargo test
 cargo build --release
 ```
 
-The release suite currently contains 78 Rust tests, including workspace, adaptive track, personalized journey, and adaptive difficulty rendering coverage. Live public routes should respond successfully at:
+The release suite currently contains 78 Rust tests, including workspace and workbench rendering, adaptive tracks, personalized journeys, and difficulty-aware recommendations. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
@@ -1020,6 +1022,12 @@ The release suite currently contains 78 Rust tests, including workspace, adaptiv
 - `/crypto-api/factordb/workspaces/fermat?level=beginner`
 - `/crypto-api/factordb/workspaces/mersenne?level=intermediate`
 - `/crypto-api/factordb/workspaces/cunningham?level=advanced`
+- `/crypto-api/factordb/workbench/gnfs`
+- `/crypto-api/factordb/workbench/ecm?level=beginner`
+- `/crypto-api/factordb/workbench/rsa?level=advanced`
+- `/crypto-api/factordb/workbench/fermat`
+- `/crypto-api/factordb/workbench/mersenne?level=intermediate`
+- `/crypto-api/factordb/workbench/cunningham?level=advanced`
 - `/crypto-api/factordb/tracks`
 - `/crypto-api/factordb/tracks/foundations`
 - `/crypto-api/factordb/tracks/factorization`
@@ -1089,7 +1097,7 @@ location /crypto-api/v1/math/ {
 }
 
 # Public FactorDB read endpoints and educational HTML routes; submit & improve require auth_basic below
-location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|workspaces(/[a-zA-Z0-9_-]+)?|tracks(/[a-zA-Z0-9_-]+)?|explore/(which-algorithm|recommend|journey)|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
+location ~ ^/crypto-api/(v1/factordb/(lookup|status|history|stats|recent|methods|completions|dashboard)|factordb(/(recent|partially-factored|completions|largest|random|methods|dashboard|highlights|timeline|compare|missions|paths|map|workspaces(/[a-zA-Z0-9_-]+)?|workbench/[a-zA-Z0-9_-]+|tracks(/[a-zA-Z0-9_-]+)?|explore/(which-algorithm|recommend|journey)|guides(/[a-zA-Z0-9_-]+)?|learn(/advanced)?|collections(/[a-zA-Z0-9_-]+)?|topics(/[a-zA-Z0-9_-]+)?|method/[a-zA-Z0-9_-]+|history/[0-9]+|[0-9]+))?)$ {
     rewrite ^/crypto-api(/.*)$ $1 break;
     proxy_pass http://127.0.0.1:8089;
 

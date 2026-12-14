@@ -113,6 +113,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/collections/:slug",
     "GET /factordb/workspaces",
     "GET /factordb/workspaces/:slug",
+    "GET /factordb/workbench/:slug",
     "GET /factordb/tracks",
     "GET /factordb/tracks/:slug",
     "GET /factordb/topics",
@@ -2101,6 +2102,14 @@ async fn factordb_workspace_page(
     Ok(Html(html))
 }
 
+async fn factordb_workbench_page(
+    Path(slug): Path<String>,
+    Query(q): Query<TrackQuery>,
+) -> Result<Html<String>, ApiError> {
+    let html = factordb_store().render_workbench_html(&slug, q.level.as_deref())?;
+    Ok(Html(html))
+}
+
 #[derive(Deserialize)]
 struct TrackQuery {
     level: Option<String>,
@@ -2406,6 +2415,7 @@ fn app() -> Router {
         )
         .route("/factordb/workspaces", get(factordb_workspaces_index_page))
         .route("/factordb/workspaces/:slug", get(factordb_workspace_page))
+        .route("/factordb/workbench/:slug", get(factordb_workbench_page))
         .route("/factordb/tracks", get(factordb_tracks_index_page))
         .route("/factordb/tracks/:slug", get(factordb_track_page))
         .route("/factordb/collections/:slug", get(factordb_collection_page))
@@ -2539,6 +2549,11 @@ mod tests {
             .unwrap()
             .iter()
             .any(|endpoint| endpoint == "GET /factordb/workspaces/:slug"));
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /factordb/workbench/:slug"));
         assert!(body["endpoints"]
             .as_array()
             .unwrap()
@@ -3867,6 +3882,13 @@ mod tests {
             "/factordb/workspaces/mersenne?level=intermediate",
             "/factordb/workspaces/cunningham?level=advanced",
             "/factordb/workspaces?level=beginner",
+            "/factordb/workbench/gnfs",
+            "/factordb/workbench/gnfs?level=unknown",
+            "/factordb/workbench/ecm?level=beginner",
+            "/factordb/workbench/rsa?level=advanced",
+            "/factordb/workbench/fermat",
+            "/factordb/workbench/mersenne?level=intermediate",
+            "/factordb/workbench/cunningham?level=advanced",
             "/factordb/tracks",
             "/factordb/tracks/foundations",
             "/factordb/tracks/factorization",
@@ -3922,6 +3944,16 @@ mod tests {
                 .unwrap();
             assert_eq!(res.status(), StatusCode::OK, "failed on {path}");
         }
+
+        let unknown_workbench = app()
+            .oneshot(
+                Request::get("/factordb/workbench/unknown")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unknown_workbench.status(), StatusCode::NOT_FOUND);
 
         let rnd_res = app()
             .oneshot(

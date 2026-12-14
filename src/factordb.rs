@@ -3353,6 +3353,35 @@ impl FactorDbStore {
             }
         }
 
+        if !surprise {
+            for workspace in workbenches_for_topics(workbench_interest_topics(norm_interest))
+                .into_iter()
+                .take(3)
+            {
+                let shared_topic_score = workspace
+                    .topics
+                    .iter()
+                    .filter(|topic| workbench_interest_topics(norm_interest).contains(topic))
+                    .count()
+                    * WEIGHT_SHARED_TOPIC;
+                steps.push(JourneyStep {
+                    kind: "Research Workbench",
+                    label: format!("{} Workbench", workspace.title),
+                    href: format!("../workbench/{}?level={norm_level}", workspace.slug),
+                    why: format!(
+                        "Shared Topic (+{shared_topic_score}); {} level carried forward",
+                        track_level_label(norm_level)
+                    ),
+                });
+            }
+            if steps.iter().any(|step| step.kind == "Research Workbench") {
+                graph_signals.push(
+                    "Research Workbenches ranked by shared topics; selected difficulty is preserved"
+                        .to_string(),
+                );
+            }
+        }
+
         let mut step_rows = String::new();
         for (i, s) in steps.iter().enumerate() {
             step_rows.push_str(&format!(
@@ -3395,6 +3424,7 @@ impl FactorDbStore {
       <a class="pill" href="../paths">Paths</a>
       <a class="pill" href="../missions">Missions</a>
       <a class="pill" href="../guides">Guides</a>
+      <a class="pill" href="../map#workbenches">Research Workbenches</a>
     </div>
   </header>
 
@@ -4216,6 +4246,7 @@ impl FactorDbStore {
       <a class="pill" href="explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="paths">Exploration Paths</a>
       <a class="pill" href="missions">Missions</a>
+      <a class="pill" href="../map#workbenches">Research Workbenches</a>
       <a class="pill" href="timeline">Timeline</a>
       <a class="pill" href="compare">Compare</a>
     </div>
@@ -4264,6 +4295,15 @@ impl FactorDbStore {
             .map(|m| format!("<li>{}</li>", html_escape(m)))
             .collect::<Vec<_>>()
             .join("");
+        let guide_workbenches = workbenches_for_guide(guide.slug);
+        let workbench_panel = if guide_workbenches.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"panel\"><h2>Research workbenches</h2><p class=\"muted\">Continue this guide in a graph-connected dossier:</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{}</div></section>",
+                workbench_links(&guide_workbenches, "../workbench/", "intermediate")
+            )
+        };
 
         Ok(format!(
             r#"<!doctype html>
@@ -4286,6 +4326,7 @@ impl FactorDbStore {
       <a class="pill" href="../explore/which-algorithm">Algorithm Wizard</a>
       <a class="pill" href="../timeline">Timeline</a>
       <a class="pill" href="../compare">Compare</a>
+      <a class="pill" href="../map#workbenches">Workbenches</a>
     </div>
   </header>
   <section class="panel">
@@ -4296,6 +4337,7 @@ impl FactorDbStore {
     <h2>2. Key Concepts</h2>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{concepts_html}</div>
   </section>
+  {workbench_panel}
   <section class="panel">
     <h2>3. Important Records</h2>
     <table>
@@ -4378,8 +4420,10 @@ impl FactorDbStore {
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
+            let related_workbenches = workbenches_for_mission(m.id);
+            let workbench_links = workbench_links(&related_workbenches, "workbench/", active_level);
             cards.push_str(&format!(
-                    "<section id=\"{}\" class=\"panel\"><span class=\"muted\">{}</span><h2>{}</h2><p><strong>Context:</strong> {}</p><p><strong>Records to Explore:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{rec_pills}</div><p><strong>Topics &amp; Tools:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{topic_pills}</div><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p></div></details></div><div class=\"lesson-complete\"><strong>Recommended Follow-ups:</strong><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.6rem;margin-top:0.5rem;\">{next_pills}</div></div></section>",
+                    "<section id=\"{}\" class=\"panel\"><span class=\"muted\">{}</span><h2>{}</h2><p><strong>Context:</strong> {}</p><p><strong>Records to Explore:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{rec_pills}</div><p><strong>Topics &amp; Tools:</strong></p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:0.75rem;\">{topic_pills}</div><div class=\"challenge-box\"><strong>Challenge</strong><p style=\"margin:0.35rem 0 0.5rem;\">{}</p><details class=\"reveal\"><summary>Reveal Answer</summary><div class=\"reveal-body\"><p style=\"margin:0.45rem 0 0;\">{}</p></div></details></div><div class=\"lesson-complete\"><strong>Recommended Follow-ups:</strong><div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.6rem;margin-top:0.5rem;\">{next_pills}</div></div><div class=\"lesson-complete\"><strong>Research Workbenches:</strong><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.5rem;\">{workbench_links}</div></div></section>",
                 html_escape(m.id),
                 html_escape(m.badge),
                 html_escape(m.title),
@@ -4397,6 +4441,7 @@ impl FactorDbStore {
                 format!("<span class=\"badge badge-{st}\">{st}</span>")
             })
             .unwrap_or_default();
+        let m127_workbench_href = format!("workbench/mersenne?level={active_level}");
         let level_form = render_level_form(
             "/factordb/missions",
             active_level,
@@ -4456,6 +4501,7 @@ impl FactorDbStore {
       <a class="pill" href="topics/mersenne">Topic: Mersenne Primes</a>
       <a class="pill" href="collections/mersenne">Collection: Mersenne</a>
       <a class="pill" href="{m127_n}">Record &amp; Essay: M127</a>
+      <a class="pill" href="{m127_workbench_href}">Mersenne Research Workbench</a>
       <a class="pill" href="timeline">Timeline: 1876 Milestone</a>
     </div>
     <div class="challenge-box">
@@ -4775,8 +4821,9 @@ impl FactorDbStore {
                     .collect::<Vec<_>>()
                     .join(" · ");
                 let href = format!("workspaces/{}?level={active_level}", workspace.slug);
+                let workbench_href = format!("../workbench/{}?level={active_level}", workspace.slug);
                 format!(
-                    "<article class=\"workspace-row\"><div class=\"workspace-row-title\"><span class=\"workspace-code\">{}</span><h2><a href=\"{}\">{}</a></h2></div><div><p>{}</p><p class=\"muted workspace-meta\">{} records · {} topics · {} guides</p></div><a class=\"workspace-open\" href=\"{}\">Open dossier <span aria-hidden=\"true\">&rarr;</span></a><span class=\"workspace-focus\">{focus}</span></article>",
+                    "<article class=\"workspace-row\"><div class=\"workspace-row-title\"><span class=\"workspace-code\">{}</span><h2><a href=\"{}\">{}</a></h2></div><div><p>{}</p><p class=\"muted workspace-meta\">{} records · {} topics · {} guides</p><p><a href=\"{}\">Open Research Workbench</a></p></div><a class=\"workspace-open\" href=\"{}\">Open dossier <span aria-hidden=\"true\">&rarr;</span></a><span class=\"workspace-focus\">{focus}</span></article>",
                     html_escape(workspace.code),
                     html_escape(&href),
                     html_escape(workspace.title),
@@ -4784,6 +4831,7 @@ impl FactorDbStore {
                     workspace.records.len(),
                     workspace.topics.len(),
                     workspace.guides.len(),
+                    html_escape(&workbench_href),
                     html_escape(&href),
                 )
             })
@@ -5088,6 +5136,7 @@ impl FactorDbStore {
       <a class="pill" href="../map">Knowledge Map</a>
       <a class="pill" href="../compare">Comparisons</a>
       <a class="pill" href="../timeline">Timeline</a>
+      <a class="pill" href="../workbench/{slug}?level={active_level}">Open Research Workbench</a>
     </nav>
   </header>
   <section class="panel workspace-level-panel">
@@ -5137,6 +5186,7 @@ impl FactorDbStore {
 </body>
 </html>"##,
             title = html_escape(workspace.title),
+            slug = html_escape(workspace.slug),
             summary = html_escape(workspace.summary),
             overview = html_escape(primary_topic.overview),
             primary_topic_slug = html_escape(primary_topic.slug),
@@ -5179,13 +5229,347 @@ impl FactorDbStore {
         ))
     }
 
+    pub fn render_workbench_html(
+        &self,
+        slug: &str,
+        level: Option<&str>,
+    ) -> Result<String, MathError> {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
+        let workspace = WORKSPACES
+            .iter()
+            .find(|workspace| workspace.slug.eq_ignore_ascii_case(slug.trim()))
+            .ok_or(MathError(
+                StatusCode::NOT_FOUND,
+                "Unknown research workbench",
+            ))?;
+
+        let record_labels = workbench_records_for_level(workspace, active_level);
+        let mut record_rows = String::new();
+        for label in &record_labels {
+            let (record_label, n, detail) = workspace_record_by_label(label).ok_or(MathError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Research workbench references an unknown FactorDB record",
+            ))?;
+            let record = self.lookup(n)?;
+            let status = status_label(record.record.status);
+            record_rows.push_str(&format!(
+                "<li class=\"workspace-record\"><div><a class=\"workspace-record-name\" href=\"../{}\">{}</a><p data-slop-allow=\"oversized-number\">{}</p></div><span class=\"badge badge-{}\">{}</span></li>",
+                html_escape(n),
+                html_escape(record_label),
+                html_escape(detail),
+                status,
+                status
+            ));
+        }
+
+        let topic_slugs = workbench_topics_for_level(workspace, active_level);
+        let topics = topic_slugs
+            .iter()
+            .map(|slug| {
+                let topic =
+                    TOPIC_DEFS
+                        .iter()
+                        .find(|topic| topic.slug == *slug)
+                        .ok_or(MathError(
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            "Research workbench references an unknown topic",
+                        ))?;
+                Ok(format!(
+                    "<li><a href=\"../topics/{}\">{}</a><p>{}</p></li>",
+                    html_escape(topic.slug),
+                    html_escape(&topic_pill_label(topic.slug, topic.title)),
+                    html_escape(topic.summary)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+
+        let guides = workspace
+            .guides
+            .iter()
+            .map(|slug| {
+                let guide = RESEARCH_GUIDES
+                    .iter()
+                    .find(|guide| guide.slug == *slug)
+                    .ok_or(MathError(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Research workbench references an unknown guide",
+                    ))?;
+                Ok(format!(
+                    "<li><a href=\"../guides/{}\">{}</a><p>{}</p></li>",
+                    html_escape(guide.slug),
+                    html_escape(guide.title),
+                    html_escape(guide.subtitle)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+        let guide_section = if guides.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"workspace-section\" id=\"guides\"><h2>Research guides</h2><ul class=\"workspace-links\">{guides}</ul></section>"
+            )
+        };
+
+        let mut milestone_rows = String::new();
+        for milestone in workspace
+            .milestones
+            .iter()
+            .take(workspace_milestone_limit(active_level))
+        {
+            let (record_label, n, _) =
+                workspace_record_by_label(milestone.record).ok_or(MathError(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Research workbench milestone references an unknown record",
+                ))?;
+            milestone_rows.push_str(&format!(
+                "<li><a href=\"../timeline#milestone-{}\">{}: {}</a><a class=\"pill\" href=\"../{}\">{}</a></li>",
+                html_escape(milestone.year),
+                html_escape(milestone.year),
+                html_escape(milestone.title),
+                html_escape(n),
+                html_escape(record_label)
+            ));
+        }
+
+        let missions = workspace
+            .missions
+            .iter()
+            .map(|mission_id| {
+                let mission = MISSIONS
+                    .iter()
+                    .find(|mission| mission.id == *mission_id)
+                    .ok_or(MathError(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Research workbench references an unknown mission",
+                    ))?;
+                Ok(format!(
+                    "<li><a href=\"../missions#{}\">{}</a><p>{}</p><p><strong>Investigation:</strong> {}</p></li>",
+                    html_escape(mission.id),
+                    html_escape(mission.title),
+                    html_escape(mission.context),
+                    html_escape(mission.challenge)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+        let mission_section = if missions.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"workspace-section\" id=\"missions\"><h2>Research missions</h2><ul class=\"workspace-links\">{missions}</ul></section>"
+            )
+        };
+
+        let comparisons = workspace
+            .comparisons
+            .iter()
+            .map(|comparison| {
+                format!(
+                    "<li><a href=\"../compare#{}\">{}</a><p>{}</p></li>",
+                    html_escape(comparison.anchor),
+                    html_escape(comparison.title),
+                    html_escape(comparison.summary)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        let collections = workspace
+            .collections
+            .iter()
+            .map(|slug| {
+                let collection = COLLECTIONS
+                    .iter()
+                    .find(|collection| collection.slug == *slug)
+                    .ok_or(MathError(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "Research workbench references an unknown collection",
+                    ))?;
+                Ok(format!(
+                    "<li><a href=\"../collections/{}\">{}</a><p>{}</p></li>",
+                    html_escape(collection.slug),
+                    html_escape(collection.title),
+                    html_escape(collection.description)
+                ))
+            })
+            .collect::<Result<Vec<_>, MathError>>()?
+            .join("");
+        let collection_section = if collections.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"workspace-section\" id=\"collections\"><h2>Collections</h2><ul class=\"workspace-links\">{collections}</ul></section>"
+            )
+        };
+
+        let recommendations =
+            self.workbench_recommendations(workspace, active_level, &record_labels, &topic_slugs)?;
+        let recommendation_rows = recommendations
+            .iter()
+            .map(|recommendation| {
+                format!(
+                    "<li><a href=\"{}\">{}</a><span class=\"workspace-score\">{} pts</span><p>{}</p></li>",
+                    html_escape(&recommendation.href),
+                    html_escape(&recommendation.label),
+                    recommendation.score,
+                    html_escape(&recommendation.reason)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let active_workspace_link = format!(
+            "../workspaces/{}?level={active_level}",
+            html_escape(workspace.slug)
+        );
+        let primary_topic = topic_slugs
+            .first()
+            .and_then(|slug| TOPIC_DEFS.iter().find(|topic| topic.slug == *slug))
+            .ok_or(MathError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Research workbench has no valid primary topic",
+            ))?;
+
+        Ok(format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title} Research Workbench, FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
+</head>
+<body>
+<main class="wrap">
+  <header class="top workspace-header">
+    <div>
+      <a class="muted" href="../map">&larr; Knowledge Map</a>
+      <h1>{title} Research Workbench</h1>
+      <p class="muted">{summary}</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="{workspace_link}">Adaptive workspace</a>
+      <a class="pill" href="../tracks">Learning tracks</a>
+      <a class="pill" href="../explore/recommend">Recommendations</a>
+    </nav>
+  </header>
+  <section class="panel workspace-level-panel">
+    <div><h2>Research focus</h2><p class="muted">This dossier brings connected FactorDB records, topics, guides, milestones, and investigations together. Choose a level to adapt its entry points and scored follow-ups.</p></div>
+    {level_form}
+  </section>
+  <nav class="workspace-nav" aria-label="Workbench sections">
+    <a href="#overview">Overview</a>
+    <a href="#records">Key records</a>
+    <a href="#topics">Topics</a>
+    {guide_nav}
+    {collection_nav}
+    <a href="#milestones">Timeline</a>
+    {mission_nav}
+    <a href="#comparisons">Comparisons</a>
+    <a href="#recommended">Recommended next</a>
+  </nav>
+  <section class="workspace-section" id="overview">
+    <h2>Overview</h2>
+    <p data-slop-allow="oversized-number">{overview}</p>
+    <p class="muted">Start with <a href="../topics/{primary_topic_slug}">{primary_topic_title}</a>, then follow the dossier through its benchmark records and linked research.</p>
+  </section>
+  <section class="workspace-section" id="records">
+    <h2>Key records</h2>
+    <ol class="workspace-records">{record_rows}</ol>
+  </section>
+  <section class="workspace-section" id="topics">
+    <h2>Topics</h2>
+    <ul class="workspace-links">{topics}</ul>
+  </section>
+  {guide_section}
+  {collection_section}
+  <section class="workspace-section" id="milestones">
+    <h2>Timeline milestones</h2>
+    <ol class="workspace-milestones">{milestone_rows}</ol>
+  </section>
+  {mission_section}
+  <section class="workspace-section" id="comparisons">
+    <h2>Comparisons</h2>
+    <ul class="workspace-links">{comparisons}</ul>
+  </section>
+  <section class="workspace-section" id="recommended">
+    <h2>Recommended next</h2>
+    <p class="muted">Graph-ranked follow-ups for {level_label}. Scores explain shared records, topics, and missions; level-matched destinations receive a +3 Level Fit bonus.</p>
+    <ol class="workspace-recommendations">{recommendation_rows}</ol>
+  </section>
+</main>
+</body>
+</html>"##,
+            title = html_escape(workspace.title),
+            summary = html_escape(workspace.summary),
+            workspace_link = active_workspace_link,
+            level_form = render_level_form(
+                &format!("../workbench/{}", workspace.slug),
+                active_level,
+                "Difficulty",
+            ),
+            guide_nav = if guide_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#guides\">Guides</a>".to_string()
+            },
+            mission_nav = if mission_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#missions\">Missions</a>".to_string()
+            },
+            collection_nav = if collection_section.is_empty() {
+                String::new()
+            } else {
+                "<a href=\"#collections\">Collections</a>".to_string()
+            },
+            overview = html_escape(primary_topic.overview),
+            primary_topic_slug = html_escape(primary_topic.slug),
+            primary_topic_title =
+                html_escape(&topic_pill_label(primary_topic.slug, primary_topic.title)),
+            record_rows = record_rows,
+            topics = topics,
+            guide_section = guide_section,
+            collection_section = collection_section,
+            milestone_rows = milestone_rows,
+            mission_section = mission_section,
+            comparisons = comparisons,
+            level_label = html_escape(track_level_label(active_level)),
+            recommendation_rows = recommendation_rows
+        ))
+    }
+
     fn workspace_recommendations(
         &self,
         workspace: &ResearchWorkspaceDef,
         level: &str,
     ) -> Result<Vec<GraphRec>, MathError> {
+        let records = workspace_records_for_level(workspace, level);
+        let topics = workspace_topics_for_level(workspace, level);
+        self.graph_recommendations(workspace, level, &records, &topics)
+    }
+
+    fn workbench_recommendations(
+        &self,
+        workspace: &ResearchWorkspaceDef,
+        level: &str,
+        records: &[&str],
+        topics: &[&str],
+    ) -> Result<Vec<GraphRec>, MathError> {
+        self.graph_recommendations(workspace, level, records, topics)
+    }
+
+    fn graph_recommendations(
+        &self,
+        workspace: &ResearchWorkspaceDef,
+        level: &str,
+        records: &[&str],
+        topics: &[&str],
+    ) -> Result<Vec<GraphRec>, MathError> {
         let mut recommendations = Vec::new();
-        for label in workspace_records_for_level(workspace, level) {
+        for label in records {
             let (_, n, _) = workspace_record_by_label(label).ok_or(MathError(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Research workspace references an unknown FactorDB record",
@@ -5198,8 +5582,8 @@ impl FactorDbStore {
                 push_workspace_rec(&mut recommendations, recommendation);
             }
         }
-        for slug in workspace_topics_for_level(workspace, level) {
-            if let Some(topic) = TOPIC_DEFS.iter().find(|topic| topic.slug == slug) {
+        for slug in topics {
+            if let Some(topic) = TOPIC_DEFS.iter().find(|topic| topic.slug == *slug) {
                 for mut recommendation in recommend_for_topic_at_level(topic, level) {
                     if strip_level_fit_contribution(&mut recommendation, level) {
                         continue;
@@ -5223,8 +5607,16 @@ impl FactorDbStore {
             }
         }
 
-        recommendations
-            .retain(|recommendation| !workspace_contains_href(workspace, &recommendation.href));
+        recommendations.retain(|recommendation| {
+            !workspace_contains_href(workspace, &recommendation.href)
+                && !records.iter().any(|label| {
+                    workspace_record_by_label(label)
+                        .is_some_and(|(_, n, _)| recommendation.href == format!("../{n}"))
+                })
+                && !topics
+                    .iter()
+                    .any(|slug| recommendation.href == format!("../topics/{slug}"))
+        });
         apply_level_fit(&mut recommendations, level, "../");
         recommendations.sort_by(|a, b| {
             std::cmp::Reverse(a.score)
@@ -5289,6 +5681,7 @@ impl FactorDbStore {
     <nav class="workspace-header-links" aria-label="Related FactorDB pages">
       <a class="pill" href="map">Knowledge Map</a>
       <a class="pill" href="workspaces">Research Workspaces</a>
+      <a class="pill" href="map#workbenches">Research Workbenches</a>
       <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="missions">Missions</a>
     </nav>
@@ -5454,6 +5847,15 @@ impl FactorDbStore {
             "advanced" => "Advanced mode prioritizes asymptotic crossovers, GNFS/ECM research dossiers, and landmark Challenge records.",
             _ => "Intermediate mode balances algorithm mechanics, comparative trade-offs, and guided research missions.",
         };
+        let related_workbenches = workbenches_for_track(track);
+        let workbench_panel = if related_workbenches.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "<section class=\"panel\"><h2>Research workbenches</h2><p class=\"muted\">Explore the dossiers connected to this track's topics, with your selected difficulty carried forward:</p><div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">{}</div></section>",
+                workbench_links(&related_workbenches, "../workbench/", active_level)
+            )
+        };
 
         Ok(format!(
             r##"<!doctype html>
@@ -5501,6 +5903,7 @@ impl FactorDbStore {
     <ul>{prereq_items}</ul>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{prereq_track_links} {next_track_link}</div>
   </section>
+  {workbench_panel}
 
   <section class="panel">
     <h2>3. Track Topics ({} Order)</h2>
@@ -5679,6 +6082,8 @@ impl FactorDbStore {
             })
             .collect::<Vec<_>>()
             .join(" ");
+        let all_workbenches: Vec<_> = WORKSPACES.iter().collect();
+        let workbench_pills = workbench_links(&all_workbenches, "workbench/", active_level);
 
         let mut rel_rows = String::new();
         for t in TOPIC_DEFS {
@@ -5800,6 +6205,7 @@ impl FactorDbStore {
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="workspaces">Workspaces</a>
+      <a class="pill" href="#workbenches">Research Workbenches</a>
       <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="timeline">Timeline</a>
@@ -5831,6 +6237,11 @@ impl FactorDbStore {
       <a class="pill" href="paths">Exploration Paths (4 Routes)</a>
       <a class="pill" href="workspaces">Research Workspaces</a>
     </div>
+  </section>
+  <section class="panel" id="workbenches">
+    <h2>Research Workbenches</h2>
+    <p class="muted">Open a level-aware dossier assembled from the topics, records, guides, missions, and history connected to each domain:</p>
+    <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{workbench_pills}</div>
   </section>
   <section class="panel">
     <h2>4. Tools, Research Guides &amp; Analytics</h2>
@@ -8807,6 +9218,101 @@ fn workspace_topics_for_level(workspace: &ResearchWorkspaceDef, level: &str) -> 
     topics
 }
 
+fn workbench_records_for_level(workspace: &ResearchWorkspaceDef, level: &str) -> Vec<&'static str> {
+    if workspace.slug == "gnfs" && level == "beginner" {
+        vec!["RSA-100"]
+    } else {
+        workspace_records_for_level(workspace, level)
+    }
+}
+
+fn workbench_topics_for_level(workspace: &ResearchWorkspaceDef, level: &str) -> Vec<&'static str> {
+    if workspace.slug == "gnfs" && level == "beginner" {
+        vec!["rsa"]
+    } else {
+        workspace_topics_for_level(workspace, level)
+    }
+}
+
+fn workbenches_for_topics(topics: &[&str]) -> Vec<&'static ResearchWorkspaceDef> {
+    let mut workbenches: Vec<_> = WORKSPACES
+        .iter()
+        .filter(|workspace| workspace.topics.iter().any(|topic| topics.contains(topic)))
+        .map(|workspace| {
+            let shared_topics = workspace
+                .topics
+                .iter()
+                .filter(|topic| topics.contains(topic))
+                .count();
+            (workspace, shared_topics)
+        })
+        .collect();
+    workbenches.sort_by(|(workspace_a, count_a), (workspace_b, count_b)| {
+        std::cmp::Reverse(count_a)
+            .cmp(&std::cmp::Reverse(count_b))
+            .then_with(|| workspace_a.title.cmp(workspace_b.title))
+    });
+    workbenches
+        .into_iter()
+        .map(|(workspace, _)| workspace)
+        .collect()
+}
+
+fn workbenches_for_guide(guide_slug: &str) -> Vec<&'static ResearchWorkspaceDef> {
+    WORKSPACES
+        .iter()
+        .filter(|workspace| workspace.guides.contains(&guide_slug))
+        .collect()
+}
+
+fn workbenches_for_mission(mission_id: &str) -> Vec<&'static ResearchWorkspaceDef> {
+    WORKSPACES
+        .iter()
+        .filter(|workspace| workspace.missions.contains(&mission_id))
+        .collect()
+}
+
+fn workbenches_for_track(track: &TrackDef) -> Vec<&'static ResearchWorkspaceDef> {
+    WORKSPACES
+        .iter()
+        .filter(|workspace| {
+            track.workspaces.contains(&workspace.slug)
+                || workspace
+                    .topics
+                    .iter()
+                    .any(|topic| track.topics.contains(topic))
+        })
+        .collect()
+}
+
+fn workbench_links(
+    workbenches: &[&ResearchWorkspaceDef],
+    path_prefix: &str,
+    level: &str,
+) -> String {
+    workbenches
+        .iter()
+        .map(|workspace| {
+            let href = format!("{path_prefix}{}?level={level}", workspace.slug);
+            format!(
+                "<a class=\"pill\" href=\"{}\">{} Workbench</a>",
+                html_escape(&href),
+                html_escape(workspace.title)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn workbench_interest_topics(interest: &str) -> &'static [&'static str] {
+    match interest {
+        "factorization" => &["pollard", "pollard-p1", "ecm", "qs", "dixon", "squfof"],
+        "primes" => &["mersenne"],
+        "number-theory" => &["fermat", "cunningham", "dixon", "squfof"],
+        _ => &["rsa", "gnfs"],
+    }
+}
+
 fn workspace_milestone_limit(level: &str) -> usize {
     match level {
         "beginner" => 1,
@@ -9446,6 +9952,7 @@ mod tests {
         assert!(workspaces_index.contains("workspaces/fermat"));
         assert!(workspaces_index.contains("workspaces/mersenne"));
         assert!(workspaces_index.contains("workspaces/cunningham"));
+        assert!(workspaces_index.contains("../workbench/gnfs?level=intermediate"));
         assert!(workspaces_index.contains("name=\"level\""));
         assert!(store.render_index_html().contains("factordb/workspaces"));
         let gnfs_workspace = store.render_workspace_html("gnfs").unwrap();
@@ -9455,6 +9962,7 @@ mod tests {
         assert!(gnfs_workspace.contains("../compare#comparison-qs-vs-gnfs"));
         assert!(gnfs_workspace.contains("../timeline#milestone-1996"));
         assert!(gnfs_workspace.contains("../missions#mission-1"));
+        assert!(gnfs_workspace.contains("../workbench/gnfs?level=intermediate"));
         assert!(gnfs_workspace.contains("Recommended next"));
         assert!(gnfs_workspace.contains("Level Fit (Intermediate, +3)"));
         let ecm_workspace = store.render_workspace_html("ecm").unwrap();
@@ -9536,6 +10044,38 @@ mod tests {
             .iter()
             .all(|recommendation| recommendation.reason.matches("Level Fit").count() <= 1));
         assert!(store.render_workspace_html("unknown").is_err());
+
+        for slug in ["gnfs", "ecm", "rsa", "fermat", "mersenne", "cunningham"] {
+            let workbench = store.render_workbench_html(slug, None).unwrap();
+            assert!(workbench.contains("Research Workbench, FactorDB"));
+            assert!(workbench.contains("id=\"overview\""));
+            assert!(workbench.contains("Recommended next"));
+            assert!(workbench.contains("pts"));
+        }
+        let gnfs_beginner = store
+            .render_workbench_html("gnfs", Some("beginner"))
+            .unwrap();
+        let beginner_records = gnfs_beginner
+            .split("id=\"records\">")
+            .nth(1)
+            .and_then(|section| section.split("</section>").next())
+            .expect("GNFS beginner records should render");
+        assert!(beginner_records.contains(">RSA-100</a>"));
+        assert!(!beginner_records.contains(">RSA-130</a>"));
+        assert!(gnfs_beginner.contains("../topics/rsa"));
+        assert!(gnfs_beginner.contains("name=\"level\""));
+
+        let gnfs_advanced = store
+            .render_workbench_html("gnfs", Some("advanced"))
+            .unwrap();
+        assert!(gnfs_advanced.contains(">RSA-155</a>"));
+        assert!(gnfs_advanced.contains("../compare#comparison-qs-vs-gnfs"));
+        assert!(gnfs_advanced.contains("../missions#mission-1"));
+        assert!(gnfs_advanced.contains("../map"));
+        assert!(gnfs_advanced.contains("Level Fit (Advanced, +3)"));
+        assert!(gnfs_advanced.contains("../workspaces/gnfs?level=advanced"));
+        assert!(store.render_workbench_html("unknown", None).is_err());
+
         let tracks_index = store.render_tracks_index_html(None);
         assert!(tracks_index.contains("Adaptive Learning Tracks"));
         assert!(tracks_index.contains("tracks/foundations"));
@@ -9554,6 +10094,7 @@ mod tests {
         assert!(rsa_adv.contains("RSA &amp; GNFS Track"));
         assert!(rsa_adv.contains("Advanced Factoring Track"));
         assert!(rsa_adv.contains("Factorization Track"));
+        assert!(rsa_adv.contains("../workbench/rsa?level=advanced"));
         let rsa_track = TRACKS
             .iter()
             .find(|track| track.slug == "rsa-gnfs")
@@ -9577,6 +10118,7 @@ mod tests {
         let rsa_guide = store.render_guide_html("rsa").unwrap();
         assert!(rsa_guide.contains("Research Guide: RSA Factoring Challenge"));
         assert!(rsa_guide.contains("RSA-155"));
+        assert!(rsa_guide.contains("../workbench/rsa?level=intermediate"));
         assert!(store.render_guide_html("unknown").is_err());
         let missions_html = store.render_missions_html();
         assert!(missions_html.contains("Research Missions &amp; Guided Investigations"));
@@ -9585,6 +10127,8 @@ mod tests {
             .contains("Mission 2: Why Did ECM Replace Pollard p - 1 for Medium Factors?"));
         assert!(missions_html.contains("Mission 3: From Euler&#39;s F5 to the Cunningham Project"));
         assert!(missions_html.contains("Investigate Why M127 Was So Important"));
+        assert!(missions_html.contains("workbench/gnfs?level=intermediate"));
+        assert!(missions_html.contains("workbench/mersenne?level=intermediate"));
         let paths_html = store.render_paths_html();
         assert!(paths_html.contains("Exploration Paths"));
         assert!(paths_html.contains("Path 1: Cryptography"));
@@ -9601,11 +10145,15 @@ mod tests {
         assert!(map_html.contains("7. Recommended Next Nodes"));
         assert!(map_html.contains("8. Top Connected Nodes"));
         assert!(map_html.contains("href=\"workspaces\">Research Workspaces</a>"));
+        assert!(map_html.contains("id=\"workbenches\""));
+        assert!(map_html.contains("workbench/cunningham?level=intermediate"));
         let rec_crypto = store.render_explore_recommend_html("cryptography", "intermediate", false);
         assert!(rec_crypto.contains("Interactive Recommendation Engine"));
         assert!(rec_crypto.contains("Cryptography (Intermediate)"));
         assert!(rec_crypto.contains("Mission: RSA-140"));
         assert!(rec_crypto.contains("Why These Recommendations?"));
+        assert!(rec_crypto.contains("../workbench/rsa?level=intermediate"));
+        assert!(rec_crypto.contains("Shared Topic (+"));
         let rec_primes = store.render_explore_recommend_html("primes", "beginner", false);
         assert!(rec_primes.contains("Prime Discovery (Beginner)"));
         assert!(rec_primes.contains("M127"));
