@@ -5418,6 +5418,13 @@ impl FactorDbStore {
             })
             .collect::<Vec<_>>()
             .join("");
+        let network = build_workbench_network();
+        let workspace_index = WORKSPACES
+            .iter()
+            .position(|candidate| candidate.slug == workspace.slug)
+            .expect("selected workbench is registered");
+        let related_workbench_rows =
+            render_related_workbench_rows(&network[workspace_index], "../workbench/", active_level);
 
         let active_workspace_link = format!(
             "../workspaces/{}?level={active_level}",
@@ -5468,6 +5475,7 @@ impl FactorDbStore {
     <a href="#milestones">Timeline</a>
     {mission_nav}
     <a href="#comparisons">Comparisons</a>
+    <a href="#related-workbenches">Related workbenches</a>
     <a href="#recommended">Recommended next</a>
   </nav>
   <section class="workspace-section" id="overview">
@@ -5493,6 +5501,11 @@ impl FactorDbStore {
   <section class="workspace-section" id="comparisons">
     <h2>Comparisons</h2>
     <ul class="workspace-links">{comparisons}</ul>
+  </section>
+  <section class="workspace-section" id="related-workbenches">
+    <h2>Related Research Workbenches</h2>
+    <p class="muted">Graph-ranked dossiers for {level_label}. Follow a related domain to continue the research trail; its difficulty setting is preserved.</p>
+    <ol class="workspace-recommendations">{related_workbench_rows}</ol>
   </section>
   <section class="workspace-section" id="recommended">
     <h2>Recommended next</h2>
@@ -5537,6 +5550,7 @@ impl FactorDbStore {
             mission_section = mission_section,
             comparisons = comparisons,
             level_label = html_escape(track_level_label(active_level)),
+            related_workbench_rows = related_workbench_rows,
             recommendation_rows = recommendation_rows
         ))
     }
@@ -6084,6 +6098,9 @@ impl FactorDbStore {
             .join(" ");
         let all_workbenches: Vec<_> = WORKSPACES.iter().collect();
         let workbench_pills = workbench_links(&all_workbenches, "workbench/", active_level);
+        let workbench_network = build_workbench_network();
+        let connected_workbench_rows =
+            render_top_connected_workbench_rows(&workbench_network, active_level);
 
         let mut rel_rows = String::new();
         for t in TOPIC_DEFS {
@@ -6206,6 +6223,7 @@ impl FactorDbStore {
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="workspaces">Workspaces</a>
       <a class="pill" href="#workbenches">Research Workbenches</a>
+      <a class="pill" href="#workbench-network">Research Network</a>
       <a class="pill" href="explore/recommend">Recommend</a>
       <a class="pill" href="explore/which-algorithm">Wizard</a>
       <a class="pill" href="timeline">Timeline</a>
@@ -6242,6 +6260,11 @@ impl FactorDbStore {
     <h2>Research Workbenches</h2>
     <p class="muted">Open a level-aware dossier assembled from the topics, records, guides, missions, and history connected to each domain:</p>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">{workbench_pills}</div>
+  </section>
+  <section class="panel" id="workbench-network">
+    <h2>Top Connected Workbenches</h2>
+    <p class="muted">RSA, GNFS, and ECM hubs ranked by their aggregate graph scores. Strongest links and the selected difficulty are shown for each workbench.</p>
+    <ol class="workspace-recommendations">{connected_workbench_rows}</ol>
   </section>
   <section class="panel">
     <h2>4. Tools, Research Guides &amp; Analytics</h2>
@@ -6305,7 +6328,8 @@ impl FactorDbStore {
             COLLECTIONS.len(),
             TOPIC_DEFS.len(),
             RESEARCH_GUIDES.len(),
-            stats.records
+            stats.records,
+            connected_workbench_rows = connected_workbench_rows
         )
     }
 
@@ -7671,13 +7695,16 @@ struct TopConnectedNodes {
 
 const WEIGHT_SHARED_TOPIC: usize = 5;
 const WEIGHT_SHARED_COLLECTION: usize = 4;
+const WEIGHT_SHARED_RECORD: usize = 4;
 const WEIGHT_SHARED_METHOD: usize = 4;
 const WEIGHT_SHARED_MISSION: usize = 3;
 const WEIGHT_SHARED_GUIDE: usize = 3;
 const WEIGHT_TIMELINE_PROXIMITY: usize = 2;
 const WEIGHT_SAME_PATH: usize = 2;
 const WEIGHT_CENTRALITY: usize = 1;
+const WEIGHT_WORKBENCH_CENTRALITY: usize = 2;
 const WEIGHT_LEVEL_FIT: usize = 3;
+const KNOWLEDGE_MAP_WORKBENCH_HUBS: &[&str] = &["rsa", "gnfs", "ecm"];
 
 fn topic_paths(slug: &str) -> &'static [&'static str] {
     match slug {
@@ -8850,6 +8877,12 @@ struct WorkspaceMilestoneDef {
     record: &'static str,
 }
 
+struct RelatedWorkbench {
+    workspace: &'static ResearchWorkspaceDef,
+    score: usize,
+    reason: String,
+}
+
 const WORKSPACES: &[ResearchWorkspaceDef] = &[
     ResearchWorkspaceDef {
         slug: "gnfs",
@@ -9304,6 +9337,236 @@ fn workbench_links(
         .join(" ")
 }
 
+fn build_workbench_network() -> Vec<Vec<RelatedWorkbench>> {
+    let workspace_count = WORKSPACES.len();
+    let mut base_relations = vec![vec![None; workspace_count]; workspace_count];
+
+    for (source_index, source) in WORKSPACES.iter().enumerate() {
+        for (destination_index, destination) in WORKSPACES.iter().enumerate().skip(source_index + 1)
+        {
+            let (score, reason) = workbench_relation_base(source, destination);
+            if score > 0 {
+                let relation = (score, reason);
+                base_relations[source_index][destination_index] = Some(relation.clone());
+                base_relations[destination_index][source_index] = Some(relation);
+            }
+        }
+    }
+
+    let degrees: Vec<_> = base_relations
+        .iter()
+        .map(|relations| {
+            relations
+                .iter()
+                .filter(|relation| relation.is_some())
+                .count()
+        })
+        .collect();
+    let mut network: Vec<Vec<RelatedWorkbench>> =
+        (0..workspace_count).map(|_| Vec::new()).collect();
+
+    for (source_index, relations) in base_relations.iter().enumerate() {
+        for (destination_index, relation) in relations.iter().enumerate() {
+            if source_index == destination_index {
+                continue;
+            }
+            let centrality_fit = degrees[source_index] >= 2 && degrees[destination_index] >= 2;
+            let Some((mut score, mut reason)) = relation
+                .clone()
+                .or_else(|| centrality_fit.then(|| (0, String::new())))
+            else {
+                continue;
+            };
+            if centrality_fit {
+                score += WEIGHT_WORKBENCH_CENTRALITY;
+                if !reason.is_empty() {
+                    reason.push_str(" • ");
+                }
+                reason.push_str("Graph Centrality (+2)");
+            }
+            network[source_index].push(RelatedWorkbench {
+                workspace: &WORKSPACES[destination_index],
+                score,
+                reason,
+            });
+        }
+        network[source_index].sort_by(|a, b| {
+            std::cmp::Reverse(a.score)
+                .cmp(&std::cmp::Reverse(b.score))
+                .then_with(|| a.workspace.title.cmp(b.workspace.title))
+        });
+    }
+
+    network
+}
+
+fn workbench_relation_base(
+    source: &ResearchWorkspaceDef,
+    destination: &ResearchWorkspaceDef,
+) -> (usize, String) {
+    let mut score = 0;
+    let mut reasons = Vec::new();
+    let shared_topics = source
+        .topics
+        .iter()
+        .any(|topic| destination.topics.contains(topic));
+    let shared_records: Vec<_> = source
+        .records
+        .iter()
+        .copied()
+        .filter(|record| destination.records.contains(record))
+        .collect();
+    let shared_collections = source
+        .collections
+        .iter()
+        .any(|collection| destination.collections.contains(collection));
+    let source_methods = workbench_methods(source);
+    let destination_methods = workbench_methods(destination);
+    let shared_methods = source_methods
+        .iter()
+        .any(|method| destination_methods.contains(method));
+
+    if shared_topics {
+        score += WEIGHT_SHARED_TOPIC;
+        reasons.push("Shared Topic (+5)".to_string());
+    }
+    if !shared_records.is_empty() {
+        score += WEIGHT_SHARED_RECORD;
+        reasons.push(format!(
+            "Shared Records (+4: {})",
+            shared_records.join(", ")
+        ));
+    } else if shared_collections {
+        score += WEIGHT_SHARED_COLLECTION;
+        reasons.push("Shared Collection (+4)".to_string());
+    }
+    if !shared_topics && shared_methods {
+        score += WEIGHT_SHARED_METHOD;
+        reasons.push("Shared Method (+4)".to_string());
+    }
+    if source
+        .guides
+        .iter()
+        .any(|guide| destination.guides.contains(guide))
+    {
+        score += WEIGHT_SHARED_GUIDE;
+        reasons.push("Shared Guide (+3)".to_string());
+    }
+    if source
+        .missions
+        .iter()
+        .any(|mission| destination.missions.contains(mission))
+    {
+        score += WEIGHT_SHARED_MISSION;
+        reasons.push("Shared Mission (+3)".to_string());
+    }
+
+    if score == 0 && workbenches_share_path(source, destination) {
+        score += WEIGHT_SAME_PATH;
+        reasons.push("Shared Exploration Path (+2)".to_string());
+    }
+
+    (score, reasons.join(" • "))
+}
+
+fn workbench_methods(workspace: &ResearchWorkspaceDef) -> Vec<&'static str> {
+    workspace
+        .topics
+        .iter()
+        .filter_map(|slug| TOPIC_DEFS.iter().find(|topic| topic.slug == *slug))
+        .flat_map(|topic| topic.methods.iter().copied())
+        .collect()
+}
+
+fn workbenches_share_path(
+    source: &ResearchWorkspaceDef,
+    destination: &ResearchWorkspaceDef,
+) -> bool {
+    let source_paths: Vec<_> = source
+        .topics
+        .iter()
+        .flat_map(|topic| topic_paths(topic).iter().copied())
+        .collect();
+    destination.topics.iter().any(|topic| {
+        topic_paths(topic)
+            .iter()
+            .any(|path| source_paths.contains(path))
+    })
+}
+
+fn render_related_workbench_rows(
+    related_workbenches: &[RelatedWorkbench],
+    path_prefix: &str,
+    level: &str,
+) -> String {
+    related_workbenches
+        .iter()
+        .map(|related| {
+            let href = format!(
+                "{path_prefix}{}?level={level}",
+                related.workspace.slug
+            );
+            format!(
+                "<li><div><a href=\"{}\">{} Research Workbench</a><span class=\"workspace-score\">Score {}</span></div><p><strong>Why?</strong> {}</p></li>",
+                html_escape(&href),
+                html_escape(related.workspace.title),
+                related.score,
+                html_escape(&related.reason)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn render_top_connected_workbench_rows(network: &[Vec<RelatedWorkbench>], level: &str) -> String {
+    let mut workbenches: Vec<_> = network
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| KNOWLEDGE_MAP_WORKBENCH_HUBS.contains(&WORKSPACES[*index].slug))
+        .map(|(index, relationships)| {
+            let network_score = relationships
+                .iter()
+                .map(|relationship| relationship.score)
+                .sum::<usize>();
+            (index, network_score)
+        })
+        .collect();
+    workbenches.sort_by(|(index_a, score_a), (index_b, score_b)| {
+        std::cmp::Reverse(score_a)
+            .cmp(&std::cmp::Reverse(score_b))
+            .then_with(|| WORKSPACES[*index_a].title.cmp(WORKSPACES[*index_b].title))
+    });
+
+    workbenches
+        .into_iter()
+        .take(3)
+        .map(|(index, network_score)| {
+            let workspace = &WORKSPACES[index];
+            let relationships = &network[index];
+            let strongest_links = relationships
+                .iter()
+                .take(2)
+                .map(|relationship| {
+                    format!(
+                        "{} (score {})",
+                        relationship.workspace.title, relationship.score
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let href = format!("workbench/{}?level={level}", workspace.slug);
+            format!(
+                "<li><div><a href=\"{}\">{} Research Workbench</a><span class=\"workspace-score\">Network score {network_score}</span></div><p>{} related dossiers. Strongest links: {}</p></li>",
+                html_escape(&href),
+                html_escape(workspace.title),
+                relationships.len(),
+                html_escape(&strongest_links)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
 fn workbench_interest_topics(interest: &str) -> &'static [&'static str] {
     match interest {
         "factorization" => &["pollard", "pollard-p1", "ecm", "qs", "dixon", "squfof"],
@@ -9662,6 +9925,65 @@ mod tests {
         assert!(!strip_level_fit_contribution(&mut aggregated, "advanced"));
         assert_eq!(aggregated.score, 8);
         assert_eq!(aggregated.reason, "Shared Method (+8)");
+    }
+
+    #[test]
+    fn workbench_relationships_score_shared_collections_and_methods() {
+        fn test_workspace(
+            slug: &'static str,
+            topics: &'static [&'static str],
+            collections: &'static [&'static str],
+        ) -> ResearchWorkspaceDef {
+            ResearchWorkspaceDef {
+                slug,
+                code: slug,
+                title: slug,
+                summary: "",
+                records: &[],
+                beginner_records: &[],
+                topics,
+                guides: &[],
+                collections,
+                comparisons: &[],
+                milestones: &[],
+                missions: &[],
+            }
+        }
+
+        let collection_source = test_workspace("a", &[], &["rsa"]);
+        let collection_destination = test_workspace("b", &[], &["rsa"]);
+        assert_eq!(
+            workbench_relation_base(&collection_source, &collection_destination),
+            (
+                WEIGHT_SHARED_COLLECTION,
+                "Shared Collection (+4)".to_string()
+            )
+        );
+
+        let method_source = test_workspace("a", &["rsa"], &[]);
+        let method_destination = test_workspace("b", &["gnfs"], &[]);
+        assert_eq!(
+            workbench_relation_base(&method_source, &method_destination),
+            (WEIGHT_SHARED_METHOD, "Shared Method (+4)".to_string())
+        );
+
+        let network = build_workbench_network();
+        let rsa_index = WORKSPACES
+            .iter()
+            .position(|workspace| workspace.slug == "rsa")
+            .unwrap();
+        let mersenne_relation = network[rsa_index]
+            .iter()
+            .find(|relation| relation.workspace.slug == "mersenne")
+            .expect("central workbenches should have a bridge");
+        assert_eq!(
+            mersenne_relation.score,
+            WEIGHT_SAME_PATH + WEIGHT_WORKBENCH_CENTRALITY
+        );
+        assert_eq!(
+            mersenne_relation.reason,
+            "Shared Exploration Path (+2) • Graph Centrality (+2)"
+        );
     }
 
     #[test]
@@ -10074,6 +10396,29 @@ mod tests {
         assert!(gnfs_advanced.contains("../map"));
         assert!(gnfs_advanced.contains("Level Fit (Advanced, +3)"));
         assert!(gnfs_advanced.contains("../workspaces/gnfs?level=advanced"));
+        assert!(gnfs_advanced.contains("id=\"related-workbenches\""));
+        assert!(gnfs_advanced.contains("../workbench/ecm?level=advanced"));
+        assert!(gnfs_advanced.contains("Shared Exploration Path (+2)"));
+
+        let rsa_advanced = store
+            .render_workbench_html("rsa", Some("advanced"))
+            .unwrap();
+        assert!(rsa_advanced.contains("../workbench/mersenne?level=advanced"));
+        assert!(rsa_advanced.contains("Score 17"));
+        assert!(rsa_advanced.contains("Shared Records (+4: RSA-130, RSA-140, RSA-150, RSA-155)"));
+        assert!(rsa_advanced.contains("Shared Guide (+3)"));
+        assert!(rsa_advanced.contains("Shared Mission (+3)"));
+        assert!(rsa_advanced.contains("Graph Centrality (+2)"));
+
+        let fermat_advanced = store
+            .render_workbench_html("fermat", Some("advanced"))
+            .unwrap();
+        assert!(fermat_advanced.contains("../workbench/cunningham?level=advanced"));
+        let mersenne_advanced = store
+            .render_workbench_html("mersenne", Some("advanced"))
+            .unwrap();
+        assert!(mersenne_advanced.contains("../workbench/cunningham?level=advanced"));
+        assert!(mersenne_advanced.contains("Shared Records (+4: M127)"));
         assert!(store.render_workbench_html("unknown", None).is_err());
 
         let tracks_index = store.render_tracks_index_html(None);
@@ -10147,6 +10492,36 @@ mod tests {
         assert!(map_html.contains("href=\"workspaces\">Research Workspaces</a>"));
         assert!(map_html.contains("id=\"workbenches\""));
         assert!(map_html.contains("workbench/cunningham?level=intermediate"));
+        assert!(map_html.contains("id=\"workbench-network\""));
+        assert!(map_html.contains("Top Connected Workbenches"));
+        let network_section = map_html
+            .split("id=\"workbench-network\">")
+            .nth(1)
+            .and_then(|section| section.split("</section>").next())
+            .expect("Knowledge Map should render the workbench network");
+        assert_eq!(network_section.matches("Network score ").count(), 3);
+        assert_eq!(network_section.matches("?level=intermediate").count(), 3);
+        for title in [
+            "RSA Factoring Challenge",
+            "General Number Field Sieve",
+            "Elliptic Curve Method",
+        ] {
+            assert!(network_section.contains(title));
+        }
+        let advanced_map = store.render_map_html_at_level(Some("advanced"));
+        let advanced_network_section = advanced_map
+            .split("id=\"workbench-network\">")
+            .nth(1)
+            .and_then(|section| section.split("</section>").next())
+            .expect("advanced Knowledge Map should render the workbench network");
+        assert_eq!(
+            advanced_network_section.matches("Network score ").count(),
+            3
+        );
+        assert_eq!(
+            advanced_network_section.matches("?level=advanced").count(),
+            3
+        );
         let rec_crypto = store.render_explore_recommend_html("cryptography", "intermediate", false);
         assert!(rec_crypto.contains("Interactive Recommendation Engine"));
         assert!(rec_crypto.contains("Cryptography (Intermediate)"));

@@ -986,6 +986,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 - **Curated Content**: `/factordb/collections` (`mersenne`, `rsa` through `RSA-155`, `fermat`, `cunningham` with `P`/`PRP`/`CF`/`FF` lifecycle spotlight), `/factordb/topics` (`rsa`, `fermat`, `mersenne`, `cunningham`, `qs`, `gnfs`, `ecm`, `pollard-p1`, `pollard`, `squfof`, `dixon`)
 - **Adaptive Research Workspaces**: `/factordb/workspaces` and `/factordb/workspaces/:slug` (`rsa`, `gnfs`, `ecm`, `fermat`, `mersenne`, `cunningham`). Add `?level=beginner|intermediate|advanced` to curate starting records, order topics, adjust timeline depth, and rank explainable `+3 Level Fit` follow-ups. Cunningham includes a FactorDB status lifecycle guide.
 - **Research Workbench (Phase 11.0)**: `/factordb/workbench/:slug` (`gnfs`, `ecm`, `rsa`, `fermat`, `mersenne`, `cunningham`). Builds a level-aware research dossier from the same graph-linked records, topics, guides, collections, milestones, missions, and comparisons, with scored, explainable next steps. Entry links are integrated into the Knowledge Map, related workspaces, guides, tracks, missions, and Recommendation Engine.
+- **Cross-Workspace Research Network (Phase 11.1)**: Each workbench ranks related dossiers from shared topics, records, collections, methods, guides, missions, and exploration paths, with a graph-centrality bonus. The Knowledge Map ranks the RSA, GNFS, and ECM hubs by their aggregate relationship scores; links preserve `?level=beginner|intermediate|advanced`.
 - **Adaptive Learning Tracks**: `/factordb/tracks` and `/factordb/tracks/:slug` (`foundations`, `factorization`, `rsa-gnfs`). Prerequisite-driven tracks reorder topics and benchmark records by beginner, intermediate, or advanced difficulty, then adapt graph-ranked follow-ups with an explainable `+3 Level Fit` score.
 - **Personalized Exploration Journeys**: `/factordb/explore/journey`. A zero-JS, shareable GET form assembles ordered routes for cryptography, factorization, prime discovery, or number theory by interest, time depth, and difficulty (`beginner`, `intermediate`, `advanced`).
 - **Difficulty-Aware Recommendations**: `/factordb/topics/:slug?level=...`, `/factordb/:n?level=...`, `/factordb/missions?level=...`, and `/factordb/map?level=...` expose level selectors and explainable, difficulty-matched graph recommendations.
@@ -1013,7 +1014,7 @@ cargo test
 cargo build --release
 ```
 
-The release suite currently contains 78 Rust tests, including workspace and workbench rendering, adaptive tracks, personalized journeys, and difficulty-aware recommendations. Live public routes should respond successfully at:
+The release suite currently contains 79 Rust tests, including workspace and workbench rendering, cross-workbench scoring, adaptive tracks, personalized journeys, and difficulty-aware recommendations. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
@@ -1022,7 +1023,7 @@ The release suite currently contains 78 Rust tests, including workspace and work
 - `/crypto-api/factordb/workspaces/fermat?level=beginner`
 - `/crypto-api/factordb/workspaces/mersenne?level=intermediate`
 - `/crypto-api/factordb/workspaces/cunningham?level=advanced`
-- `/crypto-api/factordb/workbench/gnfs`
+- `/crypto-api/factordb/workbench/gnfs?level=advanced`
 - `/crypto-api/factordb/workbench/ecm?level=beginner`
 - `/crypto-api/factordb/workbench/rsa?level=advanced`
 - `/crypto-api/factordb/workbench/fermat`
@@ -1033,6 +1034,7 @@ The release suite currently contains 78 Rust tests, including workspace and work
 - `/crypto-api/factordb/tracks/factorization`
 - `/crypto-api/factordb/tracks/rsa-gnfs`
 - `/crypto-api/factordb/explore/journey?interest=primes&depth=quick`
+- `/crypto-api/factordb/map?level=advanced`
 
 ### Snapshot Persistence
 
