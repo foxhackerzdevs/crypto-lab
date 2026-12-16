@@ -915,6 +915,8 @@ impl FactorDbStore {
       <a class="pill" href="factordb/largest">Largest</a>
       <a class="pill" href="factordb/methods">Methods</a>
       <a class="pill" href="factordb/collections">Collections</a>
+      <a class="pill" href="factordb/map">Knowledge Map</a>
+      <a class="pill" href="factordb/graph">Graph Navigator</a>
       <a class="pill" href="factordb/workspaces">Research Workspaces</a>
       <a class="pill" href="factordb/tracks">Learning Tracks</a>
       <a class="pill" href="factordb/topics">Topics</a>
@@ -5430,6 +5432,7 @@ impl FactorDbStore {
             "../workspaces/{}?level={active_level}",
             html_escape(workspace.slug)
         );
+        let slug_esc = html_escape(workspace.slug);
         let primary_topic = topic_slugs
             .first()
             .and_then(|slug| TOPIC_DEFS.iter().find(|topic| topic.slug == *slug))
@@ -5458,8 +5461,9 @@ impl FactorDbStore {
     </div>
     <nav class="workspace-header-links" aria-label="Related FactorDB pages">
       <a class="pill" href="{workspace_link}">Adaptive workspace</a>
-      <a class="pill" href="../tracks">Learning tracks</a>
-      <a class="pill" href="../explore/recommend">Recommendations</a>
+      <a class="pill" href="../graph?node=workbench:{slug}&amp;level={active_level}">Graph navigator</a>
+      <a class="pill" href="../tracks?level={active_level}">Learning tracks</a>
+      <a class="pill" href="../explore/recommend?level={active_level}">Recommendations</a>
     </nav>
   </header>
   <section class="panel workspace-level-panel">
@@ -5550,6 +5554,8 @@ impl FactorDbStore {
             mission_section = mission_section,
             comparisons = comparisons,
             level_label = html_escape(track_level_label(active_level)),
+            active_level = html_escape(active_level),
+            slug = slug_esc,
             related_workbench_rows = related_workbench_rows,
             recommendation_rows = recommendation_rows
         ))
@@ -6219,6 +6225,7 @@ impl FactorDbStore {
       <p class="muted">Central navigation hub across collections, topics, methods, records, guides, missions, and exploration paths</p>
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+      <a class="pill" href="graph?level={active_level}">Graph Navigator</a>
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="workspaces">Workspaces</a>
@@ -6329,8 +6336,1166 @@ impl FactorDbStore {
             TOPIC_DEFS.len(),
             RESEARCH_GUIDES.len(),
             stats.records,
-            connected_workbench_rows = connected_workbench_rows
+            connected_workbench_rows = connected_workbench_rows,
+            active_level = html_escape(active_level)
         )
+    }
+
+    pub fn render_graph_navigator_html(
+        &self,
+        node: Option<&str>,
+        level: Option<&str>,
+    ) -> Result<String, MathError> {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
+        let active_level_label = track_level_label(active_level);
+        let active_node = self.resolve_graph_node(node)?;
+        let active_id = active_node.id();
+        let active_meta = active_node.meta(self);
+        let connections = self.graph_connections_for_node(&active_node, active_level)?;
+        let trails = self.build_graph_research_trails(&active_node, &connections, active_level)?;
+
+        let catalog_records = self.collect_graph_records();
+        let catalog_methods = self.collect_known_methods();
+
+        let render_option = |value: &str, label: &str| {
+            let sel = if value == active_id { " selected" } else { "" };
+            format!(
+                "<option value=\"{}\"{}>{}</option>",
+                html_escape(value),
+                sel,
+                html_escape(label)
+            )
+        };
+
+        let workbench_opts: String = WORKSPACES
+            .iter()
+            .map(|w| {
+                render_option(
+                    &format!("workbench:{}", w.slug),
+                    &format!("{} ({})", w.title, w.code),
+                )
+            })
+            .collect();
+        let topic_opts: String = TOPIC_DEFS
+            .iter()
+            .map(|t| render_option(&format!("topic:{}", t.slug), t.title))
+            .collect();
+        let method_opts: String = catalog_methods
+            .iter()
+            .map(|m| render_option(&format!("method:{m}"), m))
+            .collect();
+        let record_opts: String = catalog_records
+            .iter()
+            .map(|(lbl, n, _)| {
+                let value = format!("record:{n}");
+                let display = if lbl == n {
+                    format!("{n} ({}d)", n.len())
+                } else {
+                    format!("{lbl} ({}d)", n.len())
+                };
+                render_option(&value, &display)
+            })
+            .collect();
+        let guide_opts: String = RESEARCH_GUIDES
+            .iter()
+            .map(|g| render_option(&format!("guide:{}", g.slug), g.title))
+            .collect();
+        let mission_opts: String = MISSIONS
+            .iter()
+            .map(|m| render_option(&format!("mission:{}", m.id), &mission_short_label(m)))
+            .collect();
+        let track_opts: String = TRACKS
+            .iter()
+            .map(|tr| render_option(&format!("track:{}", tr.slug), tr.title))
+            .collect();
+
+        let level_opt = |value: &str, label: &str| {
+            let sel = if value == active_level {
+                " selected"
+            } else {
+                ""
+            };
+            format!("<option value=\"{value}\"{sel}>{label}</option>")
+        };
+        let level_options = format!(
+            "{}{}{}",
+            level_opt("beginner", "Beginner"),
+            level_opt("intermediate", "Intermediate"),
+            level_opt("advanced", "Advanced"),
+        );
+
+        let browse_pills = |items: Vec<(String, String)>| -> String {
+            items
+                .into_iter()
+                .map(|(node_id, label)| {
+                    let is_active = node_id == active_id;
+                    let cls = if is_active {
+                        "pill graph-pill-active"
+                    } else {
+                        "pill"
+                    };
+                    format!(
+                        "<a class=\"{cls}\" href=\"graph?node={}&amp;level={}\">{}</a>",
+                        html_escape(&node_id),
+                        html_escape(active_level),
+                        html_escape(&label)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+
+        let workbench_pills = browse_pills(
+            WORKSPACES
+                .iter()
+                .map(|w| (format!("workbench:{}", w.slug), w.code.to_string()))
+                .collect(),
+        );
+        let topic_pills = browse_pills(
+            TOPIC_DEFS
+                .iter()
+                .map(|t| (format!("topic:{}", t.slug), t.title.to_string()))
+                .collect(),
+        );
+        let method_pills = browse_pills(
+            catalog_methods
+                .iter()
+                .take(10)
+                .map(|m| (format!("method:{m}"), m.clone()))
+                .collect(),
+        );
+        let record_pills = browse_pills(
+            catalog_records
+                .iter()
+                .take(10)
+                .map(|(lbl, n, _)| (format!("record:{n}"), lbl.clone()))
+                .collect(),
+        );
+        let guide_pills = browse_pills(
+            RESEARCH_GUIDES
+                .iter()
+                .map(|g| {
+                    (
+                        format!("guide:{}", g.slug),
+                        guide_pill_label(g.slug, g.title),
+                    )
+                })
+                .collect(),
+        );
+        let mission_pills = browse_pills(
+            MISSIONS
+                .iter()
+                .map(|m| (format!("mission:{}", m.id), mission_short_label(m)))
+                .collect(),
+        );
+        let track_pills = browse_pills(
+            TRACKS
+                .iter()
+                .map(|tr| (format!("track:{}", tr.slug), tr.title.to_string()))
+                .collect(),
+        );
+
+        let connection_rows: String = connections
+            .iter()
+            .take(12)
+            .map(|conn| {
+                let inspect_link = conn.target_node_id.as_ref().map_or_else(String::new, |id| {
+                    format!(
+                        " <a class=\"pill\" href=\"graph?node={}&amp;level={}\">Inspect in Graph &rarr;</a>",
+                        html_escape(id),
+                        html_escape(active_level)
+                    )
+                });
+                format!(
+                    "<li class=\"graph-connection-row\"><div class=\"graph-connection-top\"><div class=\"graph-connection-title\"><span class=\"badge\">{}</span> <a href=\"{}\"><strong>{}</strong></a></div><div class=\"graph-connection-actions\"><span class=\"badge\">Score {} pts</span>{}</div></div><p class=\"muted graph-reason\" data-slop-allow=\"oversized-number\"><strong>Why?</strong> {}</p></li>",
+                    html_escape(conn.kind),
+                    html_escape(&conn.href),
+                    html_escape(&conn.label),
+                    conn.score,
+                    inspect_link,
+                    html_escape(&conn.reason),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let trail_cards: String = trails
+            .into_iter()
+            .map(|trail| {
+                let steps_html: String = trail
+                    .steps
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, step)| {
+                        let inspect = step.node_id.as_ref().map_or_else(String::new, |id| {
+                            format!(
+                                "<a class=\"pill\" href=\"graph?node={}&amp;level={}\">Focus node</a>",
+                                html_escape(id),
+                                html_escape(active_level)
+                            )
+                        });
+                        format!(
+                            "<li class=\"graph-trail-step\"><span class=\"graph-step-num\">{}</span><div class=\"graph-trail-body\"><div class=\"graph-trail-head\"><span class=\"badge\">{}</span> <a href=\"{}\"><strong>{}</strong></a></div><p class=\"muted graph-reason\">{}</p></div><div class=\"graph-trail-links\">{}</div></li>",
+                            idx + 1,
+                            html_escape(step.kind),
+                            html_escape(&step.href),
+                            html_escape(&step.label),
+                            html_escape(&step.note),
+                            inspect
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("");
+                format!(
+                    "<article class=\"panel graph-trail-card\"><h3>{}</h3><p class=\"muted\" style=\"margin-top:0;\">{}</p><ol class=\"graph-trail-list\">{}</ol><div style=\"margin-top:0.75rem;\"><a class=\"pill\" href=\"{}\">{}</a></div></article>",
+                    html_escape(&trail.title),
+                    html_escape(&trail.summary),
+                    steps_html,
+                    html_escape(&trail.cta_href),
+                    html_escape(&trail.cta_label),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("");
+
+        let active_facts_html: String = active_meta
+            .facts
+            .iter()
+            .map(|f| format!("<span class=\"badge\">{}</span>", html_escape(f)))
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        Ok(format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research Graph Navigator — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
+</head>
+<body>
+<main class="wrap">
+  <header class="top workspace-header">
+    <div>
+      <a class="muted" href="map?level={active_level}">&larr; Knowledge Map</a>
+      <h1>Research Graph Navigator</h1>
+      <p class="muted">Zero-JS graph explorer across FactorDB workbenches, topics, methods, records, guides, missions, and tracks with explainable relationship scores.</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="map?level={active_level}">Knowledge Map</a>
+      <a class="pill" href="workspaces?level={active_level}">Workspaces</a>
+      <a class="pill" href="tracks?level={active_level}">Tracks</a>
+      <a class="pill" href="explore/recommend?level={active_level}">Recommend</a>
+      <a class="pill" href="explore/journey?difficulty={active_level}">Journeys</a>
+      <a class="pill" href="missions?level={active_level}">Missions</a>
+      <a class="pill" href="paths">Paths</a>
+    </nav>
+  </header>
+
+  <section class="panel">
+    <h2>1. Node Explorer</h2>
+    <p class="muted" style="margin-top:0;">Select any graph node and difficulty level to inspect its neighborhood, relationship scores, and suggested research trails:</p>
+    <form class="wizard-form" method="get" action="graph" style="display:grid;grid-template-columns:minmax(220px,2fr) minmax(150px,1fr) auto;gap:0.75rem;align-items:end;">
+      <label>
+        <span class="label">Graph Node</span>
+        <select name="node">
+          <optgroup label="Research Workbenches">{workbench_opts}</optgroup>
+          <optgroup label="Topics">{topic_opts}</optgroup>
+          <optgroup label="Factoring Methods">{method_opts}</optgroup>
+          <optgroup label="Benchmark Records">{record_opts}</optgroup>
+          <optgroup label="Research Guides">{guide_opts}</optgroup>
+          <optgroup label="Research Missions">{mission_opts}</optgroup>
+          <optgroup label="Learning Tracks">{track_opts}</optgroup>
+        </select>
+      </label>
+      <label>
+        <span class="label">Difficulty Level</span>
+        <select name="level">{level_options}</select>
+      </label>
+      <button type="submit">Inspect Node</button>
+    </form>
+    <div class="graph-browse-grid" aria-label="Quick node browser">
+      <div><strong>Workbenches:</strong> {workbench_pills}</div>
+      <div><strong>Topics:</strong> {topic_pills}</div>
+      <div><strong>Methods:</strong> {method_pills}</div>
+      <div><strong>Records:</strong> {record_pills}</div>
+      <div><strong>Guides:</strong> {guide_pills}</div>
+      <div><strong>Missions:</strong> {mission_pills}</div>
+      <div><strong>Tracks:</strong> {track_pills}</div>
+    </div>
+  </section>
+
+  <section class="panel" id="active-node">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;">
+      <div>
+        <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;margin-bottom:0.35rem;">
+          <span class="badge">{kind_label}</span>
+          <span class="badge">Difficulty: {active_level_label}</span>
+          {active_facts_html}
+        </div>
+        <h2 style="margin:0 0 0.35rem;">{node_title}</h2>
+        <p class="muted" style="margin:0;" data-slop-allow="oversized-number">{node_summary}</p>
+      </div>
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+        <a class="pill" href="{node_page_href}">Open {kind_label} page &rarr;</a>
+        <a class="pill" href="graph?node=workbench:rsa&amp;level={active_level}">Reset to RSA Hub</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="connections">
+    <h2>2. Explainable Connections ({conn_count})</h2>
+    <p class="muted" style="margin-top:0;">Ranked using the existing FactorDB graph weights (shared topic, collection, method, mission, guide, path, centrality, and +{level_fit_weight} Level Fit for {active_level_label}).</p>
+    <ul class="graph-connection-list">{connection_rows}</ul>
+  </section>
+
+  <section id="trails">
+    <h2>3. Suggested Research Trails</h2>
+    <p class="muted" style="margin-top:0;">Connected multi-hop routes seeded from <strong>{node_title}</strong> and tailored to {active_level_label} study.</p>
+    <div class="graph-trails-grid">{trail_cards}</div>
+  </section>
+</main>
+</body>
+</html>"##,
+            active_level = html_escape(active_level),
+            active_level_label = html_escape(active_level_label),
+            kind_label = html_escape(active_node.kind_label()),
+            node_title = html_escape(&active_meta.title),
+            node_summary = html_escape(&active_meta.summary),
+            node_page_href = html_escape(&graph_page_href(&active_meta.page_href, active_level)),
+            conn_count = connections.len().min(12),
+            level_fit_weight = WEIGHT_LEVEL_FIT,
+        ))
+    }
+
+    fn collect_known_methods(&self) -> Vec<String> {
+        let mut set: std::collections::BTreeSet<String> = [
+            "trial",
+            "pollard_rho",
+            "pm1",
+            "ecm",
+            "qs",
+            "mpqs",
+            "gnfs",
+            "snfs",
+            "cfrac",
+            "dixon",
+            "squfof",
+            "fermat",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+        for t in TOPIC_DEFS {
+            for m in t.methods {
+                set.insert((*m).to_string());
+            }
+        }
+        if let Ok(guard) = self.records.read() {
+            for rec in guard.values() {
+                for ev in &rec.events {
+                    if let RecordEvent::FactorDiscovered { method, .. } = ev {
+                        if !method.trim().is_empty() {
+                            set.insert(method.trim().to_ascii_lowercase());
+                        }
+                    }
+                }
+                for h in &rec.history {
+                    if !h.method.trim().is_empty() {
+                        set.insert(h.method.trim().to_ascii_lowercase());
+                    }
+                }
+            }
+        }
+        set.into_iter().collect()
+    }
+
+    fn collect_graph_records(&self) -> Vec<(String, String, String)> {
+        let mut out: Vec<(String, String, String)> = Vec::new();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut push_rec = |label: &str, n: &str, detail: &str| {
+            if seen.insert(n.to_string()) {
+                out.push((label.to_string(), n.to_string(), detail.to_string()));
+            }
+        };
+        for col in COLLECTIONS {
+            for (lbl, n, detail) in col.entries {
+                push_rec(lbl, n, detail);
+            }
+        }
+        for g in RESEARCH_GUIDES {
+            for (lbl, n, detail) in g.records {
+                push_rec(lbl, n, detail);
+            }
+        }
+        for m in MISSIONS {
+            for (lbl, n) in m.records {
+                push_rec(lbl, n, m.context);
+            }
+        }
+        for t in TOPIC_DEFS {
+            for (lbl, n) in t.records {
+                push_rec(lbl, n, t.summary);
+            }
+        }
+        out
+    }
+
+    fn resolve_graph_node(&self, raw_node: Option<&str>) -> Result<ResolvedGraphNode, MathError> {
+        let raw = raw_node.unwrap_or("").trim();
+        if raw.is_empty() {
+            let default_wb = WORKSPACES
+                .iter()
+                .find(|w| w.slug == "rsa")
+                .unwrap_or(&WORKSPACES[0]);
+            return Ok(ResolvedGraphNode::Workbench(default_wb));
+        }
+
+        let catalog_records = self.collect_graph_records();
+        let known_methods = self.collect_known_methods();
+
+        if let Some((prefix, rest)) = raw.split_once(':') {
+            let prefix_l = prefix.trim().to_ascii_lowercase();
+            let val = rest.trim();
+            if val.is_empty() {
+                return Err(MathError(StatusCode::NOT_FOUND, "Unknown graph node"));
+            }
+            return match prefix_l.as_str() {
+                "workbench" | "workspace" => WORKSPACES
+                    .iter()
+                    .find(|w| w.slug.eq_ignore_ascii_case(val))
+                    .map(ResolvedGraphNode::Workbench)
+                    .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown graph node")),
+                "topic" => TOPIC_DEFS
+                    .iter()
+                    .find(|t| t.slug.eq_ignore_ascii_case(val))
+                    .map(ResolvedGraphNode::Topic)
+                    .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown graph node")),
+                "method" => known_methods
+                    .into_iter()
+                    .find(|m| m.eq_ignore_ascii_case(val))
+                    .map(ResolvedGraphNode::Method)
+                    .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown graph node")),
+                "record" => self.resolve_graph_record(val, &catalog_records),
+                "guide" => RESEARCH_GUIDES
+                    .iter()
+                    .find(|g| g.slug.eq_ignore_ascii_case(val))
+                    .map(ResolvedGraphNode::Guide)
+                    .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown graph node")),
+                "mission" => MISSIONS
+                    .iter()
+                    .enumerate()
+                    .find(|(_, m)| m.id.eq_ignore_ascii_case(val))
+                    .map(|(index, mission)| ResolvedGraphNode::Mission { index, mission })
+                    .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown graph node")),
+                "track" => TRACKS
+                    .iter()
+                    .find(|tr| tr.slug.eq_ignore_ascii_case(val))
+                    .map(ResolvedGraphNode::Track)
+                    .ok_or(MathError(StatusCode::NOT_FOUND, "Unknown graph node")),
+                _ => Err(MathError(StatusCode::NOT_FOUND, "Unknown graph node")),
+            };
+        }
+
+        if let Some(wb) = WORKSPACES.iter().find(|w| w.slug.eq_ignore_ascii_case(raw)) {
+            return Ok(ResolvedGraphNode::Workbench(wb));
+        }
+        if let Some(tr) = TRACKS.iter().find(|tr| tr.slug.eq_ignore_ascii_case(raw)) {
+            return Ok(ResolvedGraphNode::Track(tr));
+        }
+        if let Some((index, mission)) = MISSIONS
+            .iter()
+            .enumerate()
+            .find(|(_, m)| m.id.eq_ignore_ascii_case(raw))
+        {
+            return Ok(ResolvedGraphNode::Mission { index, mission });
+        }
+        if let Ok(rec) = self.resolve_graph_record(raw, &catalog_records) {
+            return Ok(rec);
+        }
+        if let Some(t) = TOPIC_DEFS.iter().find(|t| t.slug.eq_ignore_ascii_case(raw)) {
+            return Ok(ResolvedGraphNode::Topic(t));
+        }
+        if let Some(g) = RESEARCH_GUIDES
+            .iter()
+            .find(|g| g.slug.eq_ignore_ascii_case(raw))
+        {
+            return Ok(ResolvedGraphNode::Guide(g));
+        }
+        if let Some(m) = known_methods
+            .into_iter()
+            .find(|m| m.eq_ignore_ascii_case(raw))
+        {
+            return Ok(ResolvedGraphNode::Method(m));
+        }
+
+        Err(MathError(StatusCode::NOT_FOUND, "Unknown graph node"))
+    }
+
+    fn resolve_graph_record(
+        &self,
+        raw: &str,
+        catalog_records: &[(String, String, String)],
+    ) -> Result<ResolvedGraphNode, MathError> {
+        let needle = raw.trim();
+        if let Some((lbl, n, detail)) = catalog_records
+            .iter()
+            .find(|(lbl, n, _)| lbl.eq_ignore_ascii_case(needle) || n == needle)
+        {
+            let lookup = self.lookup(n)?;
+            return Ok(ResolvedGraphNode::Record {
+                label: lbl.clone(),
+                lookup: Box::new(lookup),
+                detail: detail.clone(),
+            });
+        }
+        if !needle.is_empty() && needle.bytes().all(|b| b.is_ascii_digit()) {
+            let lookup = self
+                .lookup(needle)
+                .map_err(|_| MathError(StatusCode::NOT_FOUND, "Unknown graph node"))?;
+            let mut label = lookup.record.n.clone();
+            let mut detail = format!(
+                "{}-digit {} record in FactorDB",
+                lookup.record.digits,
+                status_label(lookup.record.status)
+            );
+            if let Some((lbl, _, d)) = catalog_records
+                .iter()
+                .find(|(_, n, _)| n == &lookup.record.n)
+            {
+                label = lbl.clone();
+                detail = d.clone();
+            }
+            return Ok(ResolvedGraphNode::Record {
+                label,
+                lookup: Box::new(lookup),
+                detail,
+            });
+        }
+        Err(MathError(StatusCode::NOT_FOUND, "Unknown graph node"))
+    }
+
+    fn graph_connections_for_node(
+        &self,
+        node: &ResolvedGraphNode,
+        level: &str,
+    ) -> Result<Vec<GraphConnection>, MathError> {
+        let active_level = normalize_track_level(level);
+        let self_id = node.id();
+        let mut connections: Vec<GraphConnection> = Vec::new();
+        let level_fit_reason = format!(
+            "Level Fit ({}, +{})",
+            track_level_label(active_level),
+            WEIGHT_LEVEL_FIT
+        );
+
+        let push_from_rec = |out: &mut Vec<GraphConnection>, rec: GraphRec| {
+            let href = graph_page_href(&rec.href, active_level);
+            let target_node_id = graph_node_id_from_href(&href);
+            if target_node_id.as_deref() == Some(self_id.as_str()) {
+                return;
+            }
+            let kind = target_node_id
+                .as_deref()
+                .map(graph_kind_from_node_id)
+                .unwrap_or_else(|| graph_kind_from_href(&href));
+            push_graph_connection(
+                out,
+                GraphConnection {
+                    score: rec.score,
+                    label: rec.label,
+                    kind,
+                    target_node_id,
+                    href,
+                    reason: rec.reason,
+                },
+            );
+        };
+
+        match node {
+            ResolvedGraphNode::Workbench(w) => {
+                let records = workbench_records_for_level(w, active_level);
+                let topics = workbench_topics_for_level(w, active_level);
+                for rec in self.workbench_recommendations(w, active_level, &records, &topics)? {
+                    push_from_rec(&mut connections, rec);
+                }
+                let network = build_workbench_network();
+                if let Some(idx) = WORKSPACES.iter().position(|cand| cand.slug == w.slug) {
+                    for rel in &network[idx] {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: rel.score,
+                                label: format!("Workbench: {}", rel.workspace.title),
+                                href: format!(
+                                    "workbench/{}?level={active_level}",
+                                    rel.workspace.slug
+                                ),
+                                reason: rel.reason.clone(),
+                            },
+                        );
+                    }
+                }
+                for tr in TRACKS.iter().filter(|tr| tr.workspaces.contains(&w.slug)) {
+                    let bonus = if tr.default_level == active_level {
+                        WEIGHT_LEVEL_FIT
+                    } else {
+                        0
+                    };
+                    let mut reason = format!(
+                        "Shared Research Workbench (+{})",
+                        WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC
+                    );
+                    if bonus > 0 {
+                        reason.push_str(&format!(" • {level_fit_reason}"));
+                    }
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC + bonus,
+                            label: tr.title.to_string(),
+                            href: format!("tracks/{}?level={active_level}", tr.slug),
+                            reason,
+                        },
+                    );
+                }
+            }
+            ResolvedGraphNode::Topic(t) => {
+                for rec in recommend_for_topic_at_level(t, active_level) {
+                    push_from_rec(&mut connections, rec);
+                }
+                for m in t.methods {
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_METHOD + WEIGHT_SHARED_TOPIC,
+                            label: format!("Method: {m}"),
+                            href: format!("method/{m}"),
+                            reason: format!(
+                                "Topic Method Link (+{}) • Shared Topic (+{})",
+                                WEIGHT_SHARED_METHOD, WEIGHT_SHARED_TOPIC
+                            ),
+                        },
+                    );
+                }
+                for (lbl, n) in t.records {
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_TOPIC + WEIGHT_SHARED_RECORD,
+                            label: (*lbl).to_string(),
+                            href: (*n).to_string(),
+                            reason: format!(
+                                "Topic Benchmark Record (+{})",
+                                WEIGHT_SHARED_TOPIC + WEIGHT_SHARED_RECORD
+                            ),
+                        },
+                    );
+                }
+                for w in WORKSPACES.iter().filter(|w| w.topics.contains(&t.slug)) {
+                    let mut score = WEIGHT_SHARED_TOPIC + WEIGHT_SHARED_COLLECTION;
+                    let mut reason = format!(
+                        "Shared Topic (+{WEIGHT_SHARED_TOPIC}) • Workbench Dossier (+{WEIGHT_SHARED_COLLECTION})"
+                    );
+                    if active_level == "advanced" {
+                        score += WEIGHT_LEVEL_FIT;
+                        reason.push_str(&format!(" • {level_fit_reason}"));
+                    }
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score,
+                            label: format!("Workbench: {}", w.title),
+                            href: format!("workbench/{}?level={active_level}", w.slug),
+                            reason,
+                        },
+                    );
+                }
+                for tr in TRACKS.iter().filter(|tr| tr.topics.contains(&t.slug)) {
+                    let bonus = if tr.default_level == active_level {
+                        WEIGHT_LEVEL_FIT
+                    } else {
+                        0
+                    };
+                    let mut reason = format!("Shared Topic (+{WEIGHT_SHARED_TOPIC})");
+                    if bonus > 0 {
+                        reason.push_str(&format!(" • {level_fit_reason}"));
+                    }
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_TOPIC + WEIGHT_SAME_PATH + bonus,
+                            label: tr.title.to_string(),
+                            href: format!("tracks/{}?level={active_level}", tr.slug),
+                            reason,
+                        },
+                    );
+                }
+            }
+            ResolvedGraphNode::Method(m) => {
+                let mut base_recs: Vec<GraphRec> = Vec::new();
+                for t in TOPIC_DEFS
+                    .iter()
+                    .filter(|t| t.methods.iter().any(|tm| tm.eq_ignore_ascii_case(m)))
+                {
+                    push_unique_rec(
+                        &mut base_recs,
+                        GraphRec {
+                            score: WEIGHT_SHARED_METHOD + WEIGHT_SHARED_TOPIC + WEIGHT_CENTRALITY,
+                            label: topic_pill_label(t.slug, t.title),
+                            href: format!("topics/{}", t.slug),
+                            reason: format!(
+                                "Shared Method (+{WEIGHT_SHARED_METHOD}) • Shared Topic (+{WEIGHT_SHARED_TOPIC})"
+                            ),
+                        },
+                    );
+                    for mut rec in recommend_for_topic_at_level(t, active_level) {
+                        if strip_level_fit_contribution(&mut rec, active_level) {
+                            continue;
+                        }
+                        rec.score = rec.score.saturating_add(WEIGHT_SHARED_METHOD);
+                        if !rec.reason.contains("Shared Method") {
+                            rec.reason =
+                                format!("{} • Shared Method (+{WEIGHT_SHARED_METHOD})", rec.reason);
+                        }
+                        push_unique_rec(&mut base_recs, rec);
+                    }
+                    for w in WORKSPACES.iter().filter(|w| w.topics.contains(&t.slug)) {
+                        push_unique_rec(
+                            &mut base_recs,
+                            GraphRec {
+                                score: WEIGHT_SHARED_METHOD + WEIGHT_SHARED_TOPIC + WEIGHT_SHARED_GUIDE,
+                                label: format!("Workbench: {}", w.title),
+                                href: format!("workbench/{}?level={active_level}", w.slug),
+                                reason: format!(
+                                    "Shared Method (+{WEIGHT_SHARED_METHOD}) • Shared Topic (+{WEIGHT_SHARED_TOPIC})"
+                                ),
+                            },
+                        );
+                    }
+                }
+                if let Ok(guard) = self.records.read() {
+                    let mut matched_ns: Vec<String> = guard
+                        .values()
+                        .filter(|rec| {
+                            rec.events.iter().any(|e| match e {
+                                RecordEvent::FactorDiscovered { method, .. } => {
+                                    method.eq_ignore_ascii_case(m)
+                                }
+                                _ => false,
+                            }) || rec.history.iter().any(|h| h.method.eq_ignore_ascii_case(m))
+                        })
+                        .map(|rec| rec.n.clone())
+                        .collect();
+                    matched_ns.sort();
+                    for n in matched_ns.into_iter().take(4) {
+                        let display = WORKSPACES
+                            .iter()
+                            .flat_map(|w| w.records.iter())
+                            .find(|lbl| {
+                                workspace_record_by_label(lbl).is_some_and(|(_, wn, _)| wn == n)
+                            })
+                            .map(|lbl| (*lbl).to_string())
+                            .unwrap_or_else(|| format!("Record {n}"));
+                        push_unique_rec(
+                            &mut base_recs,
+                            GraphRec {
+                                score: WEIGHT_SHARED_METHOD + WEIGHT_SHARED_RECORD,
+                                label: display,
+                                href: n,
+                                reason: format!(
+                                    "Discovered with {m} (+{WEIGHT_SHARED_METHOD}) • Stored Record (+{WEIGHT_SHARED_RECORD})"
+                                ),
+                            },
+                        );
+                    }
+                }
+                apply_level_fit(&mut base_recs, active_level, "");
+                for rec in base_recs {
+                    push_from_rec(&mut connections, rec);
+                }
+            }
+            ResolvedGraphNode::Record { lookup, .. } => {
+                for rec in recommend_for_record_at_level(lookup, active_level) {
+                    push_from_rec(&mut connections, rec);
+                }
+                let rec_n = lookup.record.n.as_str();
+                for w in WORKSPACES.iter().filter(|w| {
+                    w.records.iter().any(|lbl| {
+                        workspace_record_by_label(lbl).is_some_and(|(_, wn, _)| wn == rec_n)
+                    }) || w
+                        .collections
+                        .iter()
+                        .any(|c| lookup.collections.iter().any(|lc| lc == c))
+                }) {
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_RECORD + WEIGHT_SHARED_COLLECTION,
+                            label: format!("Workbench: {}", w.title),
+                            href: format!("workbench/{}?level={active_level}", w.slug),
+                            reason: format!(
+                                "Shared Record/Collection (+{})",
+                                WEIGHT_SHARED_RECORD + WEIGHT_SHARED_COLLECTION
+                            ),
+                        },
+                    );
+                }
+                let mut seen_methods: std::collections::BTreeSet<String> =
+                    std::collections::BTreeSet::new();
+                for ev in &lookup.record.events {
+                    if let RecordEvent::FactorDiscovered { method, .. } = ev {
+                        seen_methods.insert(method.to_ascii_lowercase());
+                    }
+                }
+                for h in &lookup.record.history {
+                    seen_methods.insert(h.method.to_ascii_lowercase());
+                }
+                for m in seen_methods {
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_METHOD + WEIGHT_CENTRALITY,
+                            label: format!("Method: {m}"),
+                            href: format!("method/{m}"),
+                            reason: format!(
+                                "Record Discovery Method (+{WEIGHT_SHARED_METHOD}) • Graph Centrality (+{WEIGHT_CENTRALITY})"
+                            ),
+                        },
+                    );
+                }
+            }
+            ResolvedGraphNode::Guide(g) => {
+                let mut base_recs: Vec<GraphRec> = Vec::new();
+                for (lbl, href) in g.concepts {
+                    base_recs.push(GraphRec {
+                        score: WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC,
+                        label: (*lbl).to_string(),
+                        href: (*href).to_string(),
+                        reason: format!(
+                            "Guide Core Concept (+{})",
+                            WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC
+                        ),
+                    });
+                }
+                for (lbl, n, _) in g.records {
+                    if let Ok(lookup) = self.lookup(n) {
+                        base_recs.push(GraphRec {
+                            score: WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_RECORD,
+                            label: (*lbl).to_string(),
+                            href: (*n).to_string(),
+                            reason: format!(
+                                "Guide Benchmark Record (+{})",
+                                WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_RECORD
+                            ),
+                        });
+                        for mut rec in recommend_for_record_at_level(&lookup, active_level) {
+                            if strip_level_fit_contribution(&mut rec, active_level) {
+                                continue;
+                            }
+                            push_unique_rec(&mut base_recs, rec);
+                        }
+                    }
+                }
+                for w in workbenches_for_guide(g.slug) {
+                    push_unique_rec(
+                        &mut base_recs,
+                        GraphRec {
+                            score: WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_COLLECTION,
+                            label: format!("Workbench: {}", w.title),
+                            href: format!("workbench/{}?level={active_level}", w.slug),
+                            reason: format!(
+                                "Shared Research Guide (+{WEIGHT_SHARED_GUIDE}) • Workbench (+{WEIGHT_SHARED_COLLECTION})"
+                            ),
+                        },
+                    );
+                }
+                apply_level_fit(&mut base_recs, active_level, "");
+                for rec in base_recs {
+                    push_from_rec(&mut connections, rec);
+                }
+            }
+            ResolvedGraphNode::Mission { index, mission } => {
+                for rec in recommend_for_mission_at_level(mission, *index, active_level) {
+                    push_from_rec(&mut connections, rec);
+                }
+                for (lbl, n) in mission.records {
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_MISSION + WEIGHT_SHARED_RECORD,
+                            label: (*lbl).to_string(),
+                            href: (*n).to_string(),
+                            reason: format!(
+                                "Mission Target Record (+{})",
+                                WEIGHT_SHARED_MISSION + WEIGHT_SHARED_RECORD
+                            ),
+                        },
+                    );
+                }
+                for w in WORKSPACES
+                    .iter()
+                    .filter(|w| w.missions.contains(&mission.id))
+                {
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_MISSION + WEIGHT_SHARED_TOPIC,
+                            label: format!("Workbench: {}", w.title),
+                            href: format!("workbench/{}?level={active_level}", w.slug),
+                            reason: format!(
+                                "Shared Mission (+{WEIGHT_SHARED_MISSION}) • Workbench (+{WEIGHT_SHARED_TOPIC})"
+                            ),
+                        },
+                    );
+                }
+                for tr in TRACKS.iter().filter(|tr| tr.missions.contains(&mission.id)) {
+                    let bonus = if tr.default_level == active_level {
+                        WEIGHT_LEVEL_FIT
+                    } else {
+                        0
+                    };
+                    push_from_rec(
+                        &mut connections,
+                        GraphRec {
+                            score: WEIGHT_SHARED_MISSION + WEIGHT_SAME_PATH + bonus,
+                            label: tr.title.to_string(),
+                            href: format!("tracks/{}?level={active_level}", tr.slug),
+                            reason: if bonus > 0 {
+                                format!(
+                                    "Shared Mission (+{WEIGHT_SHARED_MISSION}) • {level_fit_reason}"
+                                )
+                            } else {
+                                format!("Shared Mission (+{WEIGHT_SHARED_MISSION})")
+                            },
+                        },
+                    );
+                }
+            }
+            ResolvedGraphNode::Track(tr) => {
+                for rec in self.track_recommendations(tr, active_level)? {
+                    push_from_rec(&mut connections, rec);
+                }
+                for prereq in tr.prereq_tracks {
+                    if let Some(p_track) = TRACKS.iter().find(|cand| cand.slug == *prereq) {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: WEIGHT_SHARED_TOPIC + WEIGHT_SAME_PATH,
+                                label: format!("Prerequisite: {}", p_track.title),
+                                href: format!("tracks/{}?level={active_level}", p_track.slug),
+                                reason: "Track Prerequisite (+7)".to_string(),
+                            },
+                        );
+                    }
+                }
+                if let Some(next_slug) = tr.next_track {
+                    if let Some(n_track) = TRACKS.iter().find(|cand| cand.slug == next_slug) {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: WEIGHT_SHARED_TOPIC + WEIGHT_SAME_PATH,
+                                label: format!("Next Track: {}", n_track.title),
+                                href: format!("tracks/{}?level={active_level}", n_track.slug),
+                                reason: "Track Progression (+7)".to_string(),
+                            },
+                        );
+                    }
+                }
+                for wslug in tr.workspaces {
+                    if let Some(w) = WORKSPACES.iter().find(|cand| cand.slug == *wslug) {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC,
+                                label: format!("Workbench: {}", w.title),
+                                href: format!("workbench/{}?level={active_level}", w.slug),
+                                reason: format!(
+                                    "Track Workbench (+{})",
+                                    WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC
+                                ),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+
+        connections.sort_by(|a, b| {
+            std::cmp::Reverse(a.score)
+                .cmp(&std::cmp::Reverse(b.score))
+                .then_with(|| a.label.cmp(&b.label))
+                .then_with(|| a.href.cmp(&b.href))
+        });
+        Ok(connections)
+    }
+
+    fn build_graph_research_trails(
+        &self,
+        active_node: &ResolvedGraphNode,
+        connections: &[GraphConnection],
+        active_level: &str,
+    ) -> Result<Vec<GraphResearchTrail>, MathError> {
+        let active_meta = active_node.meta(self);
+        let active_id = active_node.id();
+        let active_level_label = track_level_label(active_level);
+
+        // Trail 1: Multi-hop weighted graph walk prioritizing level-appropriate nodes
+        let mut walk_steps = vec![GraphTrailStep {
+            node_id: Some(active_id.clone()),
+            kind: active_node.kind_label(),
+            label: active_meta.title.clone(),
+            href: graph_page_href(&active_meta.page_href, active_level),
+            note: format!("Starting node ({active_level_label} focus)."),
+        }];
+        let mut visited: std::collections::HashSet<String> =
+            std::collections::HashSet::from([active_id.clone()]);
+        let mut frontier: Vec<GraphConnection> = connections.to_vec();
+
+        for _hop in 0..4 {
+            let pick = frontier
+                .iter()
+                .filter(|c| {
+                    c.target_node_id
+                        .as_ref()
+                        .is_some_and(|id| !visited.contains(id))
+                })
+                .max_by_key(|c| {
+                    let level_bias = match active_level {
+                        "beginner" => match c.kind {
+                            "Topic" | "Guide" | "Track" | "Record" => 4usize,
+                            _ => 0,
+                        },
+                        "advanced" => match c.kind {
+                            "Workbench" | "Mission" | "Method" => 4usize,
+                            _ => 1,
+                        },
+                        _ => 2,
+                    };
+                    let fit_bonus = if c.reason.contains("Level Fit") { 3 } else { 0 };
+                    (
+                        c.score + level_bias + fit_bonus,
+                        std::cmp::Reverse(c.label.clone()),
+                        std::cmp::Reverse(c.href.clone()),
+                    )
+                })
+                .cloned();
+
+            let Some(chosen) = pick else {
+                break;
+            };
+            let Some(next_id) = chosen.target_node_id.clone() else {
+                break;
+            };
+            visited.insert(next_id.clone());
+            walk_steps.push(GraphTrailStep {
+                node_id: Some(next_id.clone()),
+                kind: chosen.kind,
+                label: chosen.label.clone(),
+                href: chosen.href.clone(),
+                note: format!("Score {} pts — {}", chosen.score, chosen.reason),
+            });
+            if let Ok(next_node) = self.resolve_graph_node(Some(&next_id)) {
+                if let Ok(next_conns) = self.graph_connections_for_node(&next_node, active_level) {
+                    frontier = next_conns;
+                }
+            }
+        }
+
+        // Trail 2: Curriculum & Guided Investigation Arc tailored by level
+        let mut arc_steps: Vec<GraphTrailStep> = Vec::new();
+        let mut push_first_kind = |wanted: &[&str], role_note: &str| {
+            if let Some(c) = connections.iter().find(|c| {
+                wanted.contains(&c.kind)
+                    && !arc_steps.iter().any(|s| {
+                        s.href == c.href
+                            || (c.target_node_id.is_some() && s.node_id == c.target_node_id)
+                    })
+            }) {
+                arc_steps.push(GraphTrailStep {
+                    node_id: c.target_node_id.clone(),
+                    kind: c.kind,
+                    label: c.label.clone(),
+                    href: c.href.clone(),
+                    note: format!("{role_note} (Score {} pts)", c.score),
+                });
+            }
+        };
+
+        if active_level == "beginner" {
+            push_first_kind(&["Topic", "Guide"], "Concept foundation");
+            push_first_kind(&["Record"], "Concrete integer example");
+            push_first_kind(&["Track"], "Structured beginner track");
+        } else if active_level == "advanced" {
+            push_first_kind(&["Workbench"], "Deep research dossier");
+            push_first_kind(&["Mission", "Compare"], "Algorithmic investigation");
+            push_first_kind(&["Method", "Record"], "Applied factoring benchmark");
+        } else {
+            push_first_kind(&["Topic", "Workbench"], "Core mathematical context");
+            push_first_kind(&["Record", "Method"], "Hands-on benchmark & method");
+            push_first_kind(&["Mission", "Guide", "Track"], "Guided follow-up study");
+        }
+        if arc_steps.is_empty() {
+            arc_steps.push(GraphTrailStep {
+                node_id: Some(active_id.clone()),
+                kind: active_node.kind_label(),
+                label: active_meta.title.clone(),
+                href: graph_page_href(&active_meta.page_href, active_level),
+                note: "Primary focus node".to_string(),
+            });
+        }
+        let journey_interest = match active_id.as_str() {
+            id if id.contains("rsa") || id.contains("gnfs") || id.contains("mission-1") => {
+                "cryptography"
+            }
+            id if id.contains("mersenne")
+                || id.contains("127")
+                || id.contains("147573952589676412927") =>
+            {
+                "primes"
+            }
+            id if id.contains("fermat")
+                || id.contains("cunningham")
+                || id.contains("mission-3") =>
+            {
+                "number_theory"
+            }
+            _ => "factorization",
+        };
+        let journey_depth = match active_level {
+            "beginner" => "quick",
+            "advanced" => "deep",
+            _ => "standard",
+        };
+        let journey_href = format!(
+            "explore/journey?interest={journey_interest}&depth={journey_depth}&difficulty={active_level}"
+        );
+        arc_steps.push(GraphTrailStep {
+            node_id: None,
+            kind: "Journey",
+            label: format!("Personalized {active_level_label} Journey"),
+            href: journey_href.clone(),
+            note: format!("Continue in a full {journey_depth} curated journey at {active_level_label} difficulty."),
+        });
+
+        Ok(vec![
+            GraphResearchTrail {
+                title: format!("Trail 1: Graph Walk from {} ({active_level_label})", active_meta.title),
+                summary: "Multi-hop exploration following the highest-scoring adjacent nodes in the FactorDB graph.".to_string(),
+                steps: walk_steps,
+                cta_href: format!("map?level={active_level}"),
+                cta_label: "View Full Knowledge Map".to_string(),
+            },
+            GraphResearchTrail {
+                title: format!("Trail 2: {active_level_label} Curriculum & Investigation Route"),
+                summary: "Bridges concepts, benchmark numbers, and guided journeys tailored to your selected difficulty.".to_string(),
+                steps: arc_steps,
+                cta_href: journey_href,
+                cta_label: format!("Launch {active_level_label} Journey"),
+            },
+        ])
     }
 
     pub fn render_topic_html(&self, slug: &str) -> Result<String, MathError> {
@@ -7465,6 +8630,24 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
   .workspace-header-links { max-width: 100%; }
   .workspace-header { display: block; }
   .workspace-header-links { margin-top: 0.75rem; }
+}
+.graph-browse-grid { display: grid; gap: 0.45rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); font-size: 0.86rem; }
+.graph-pill-active { border-color: var(--accent); background: rgba(88, 166, 255, 0.16); font-weight: 600; }
+.graph-connection-list { list-style: none; margin: 0; padding: 0; }
+.graph-connection-row { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+.graph-connection-row:last-child { border-bottom: 0; }
+.graph-connection-top { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+.graph-connection-title, .graph-connection-actions { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+.graph-reason { margin: 0.3rem 0 0; font-size: 0.85rem; }
+.graph-trails-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; }
+.graph-trail-card h3 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+.graph-trail-list { list-style: none; margin: 0; padding: 0; }
+.graph-trail-step { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr) auto; align-items: start; gap: 0.6rem; padding: 0.55rem 0; border-top: 1px solid var(--border); }
+.graph-step-num { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+.graph-trail-head { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .graph-trail-step { grid-template-columns: 1.65rem minmax(0, 1fr); }
+  .graph-trail-links { grid-column: 2; }
 }
 "#;
 
@@ -9716,6 +10899,367 @@ fn workspace_contains_href(workspace: &ResearchWorkspaceDef, href: &str) -> bool
         || (!workspace.milestones.is_empty() && href.starts_with("../timeline"))
 }
 
+enum ResolvedGraphNode {
+    Workbench(&'static ResearchWorkspaceDef),
+    Topic(&'static TopicDef),
+    Method(String),
+    Record {
+        label: String,
+        lookup: Box<LookupResponse>,
+        detail: String,
+    },
+    Guide(&'static ResearchGuideDef),
+    Mission {
+        index: usize,
+        mission: &'static MissionDef,
+    },
+    Track(&'static TrackDef),
+}
+
+struct GraphNodeMeta {
+    title: String,
+    summary: String,
+    page_href: String,
+    facts: Vec<String>,
+}
+
+#[derive(Clone)]
+struct GraphConnection {
+    score: usize,
+    label: String,
+    kind: &'static str,
+    target_node_id: Option<String>,
+    href: String,
+    reason: String,
+}
+
+struct GraphTrailStep {
+    node_id: Option<String>,
+    kind: &'static str,
+    label: String,
+    href: String,
+    note: String,
+}
+
+struct GraphResearchTrail {
+    title: String,
+    summary: String,
+    steps: Vec<GraphTrailStep>,
+    cta_href: String,
+    cta_label: String,
+}
+
+impl ResolvedGraphNode {
+    fn id(&self) -> String {
+        match self {
+            Self::Workbench(w) => format!("workbench:{}", w.slug),
+            Self::Topic(t) => format!("topic:{}", t.slug),
+            Self::Method(m) => format!("method:{m}"),
+            Self::Record { lookup, .. } => format!("record:{}", lookup.record.n),
+            Self::Guide(g) => format!("guide:{}", g.slug),
+            Self::Mission { mission, .. } => format!("mission:{}", mission.id),
+            Self::Track(tr) => format!("track:{}", tr.slug),
+        }
+    }
+
+    fn kind_label(&self) -> &'static str {
+        match self {
+            Self::Workbench(_) => "Workbench",
+            Self::Topic(_) => "Topic",
+            Self::Method(_) => "Method",
+            Self::Record { .. } => "Record",
+            Self::Guide(_) => "Guide",
+            Self::Mission { .. } => "Mission",
+            Self::Track(_) => "Track",
+        }
+    }
+
+    fn meta(&self, store: &FactorDbStore) -> GraphNodeMeta {
+        match self {
+            Self::Workbench(w) => GraphNodeMeta {
+                title: format!("{} ({})", w.title, w.code),
+                summary: w.summary.to_string(),
+                page_href: format!("workbench/{}", w.slug),
+                facts: vec![
+                    format!("{} records", w.records.len()),
+                    format!("{} topics", w.topics.len()),
+                    format!("{} milestones", w.milestones.len()),
+                ],
+            },
+            Self::Topic(t) => GraphNodeMeta {
+                title: t.title.to_string(),
+                summary: t.summary.to_string(),
+                page_href: format!("topics/{}", t.slug),
+                facts: vec![
+                    format!("{} methods", t.methods.len()),
+                    format!("{} records", t.records.len()),
+                    format!("{} collections", t.collections.len()),
+                ],
+            },
+            Self::Method(m) => {
+                let topic_count = TOPIC_DEFS
+                    .iter()
+                    .filter(|t| t.methods.iter().any(|tm| tm.eq_ignore_ascii_case(m)))
+                    .count();
+                let discovery_count = store
+                    .records
+                    .read()
+                    .map(|guard| {
+                        guard
+                            .values()
+                            .filter(|rec| {
+                                rec.events.iter().any(|ev| {
+                                    matches!(
+                                        ev,
+                                        RecordEvent::FactorDiscovered { method, .. }
+                                            if method.eq_ignore_ascii_case(m)
+                                    )
+                                }) || rec.history.iter().any(|h| h.method.eq_ignore_ascii_case(m))
+                            })
+                            .count()
+                    })
+                    .unwrap_or(0);
+                GraphNodeMeta {
+                    title: format!("Method: {m}"),
+                    summary: format!(
+                        "Factorization method referenced across {topic_count} topics and {discovery_count} stored FactorDB discoveries."
+                    ),
+                    page_href: format!("method/{m}"),
+                    facts: vec![
+                        format!("{topic_count} topics"),
+                        format!("{discovery_count} discoveries"),
+                    ],
+                }
+            }
+            Self::Record {
+                label,
+                lookup,
+                detail,
+            } => {
+                let title = if *label == lookup.record.n {
+                    format!("Record {}", lookup.record.n)
+                } else {
+                    label.clone()
+                };
+                GraphNodeMeta {
+                    title,
+                    summary: detail.clone(),
+                    page_href: lookup.record.n.clone(),
+                    facts: vec![
+                        format!("{} digits", lookup.record.digits),
+                        format!("status {}", status_label(lookup.record.status)),
+                        format!("{} collections", lookup.collections.len()),
+                    ],
+                }
+            }
+            Self::Guide(g) => GraphNodeMeta {
+                title: g.title.to_string(),
+                summary: g.start_here.to_string(),
+                page_href: format!("guides/{}", g.slug),
+                facts: vec![
+                    format!("{} concepts", g.concepts.len()),
+                    format!("{} records", g.records.len()),
+                ],
+            },
+            Self::Mission { mission, .. } => GraphNodeMeta {
+                title: mission.title.to_string(),
+                summary: mission.context.to_string(),
+                page_href: format!("missions#{}", mission.id),
+                facts: vec![
+                    mission.badge.to_string(),
+                    format!("{} records", mission.records.len()),
+                ],
+            },
+            Self::Track(tr) => GraphNodeMeta {
+                title: format!("{} ({})", tr.title, tr.code),
+                summary: tr.summary.to_string(),
+                page_href: format!("tracks/{}", tr.slug),
+                facts: vec![
+                    format!("Default {}", track_level_label(tr.default_level)),
+                    format!("{} topics", tr.topics.len()),
+                    format!("{} records", tr.records.len()),
+                ],
+            },
+        }
+    }
+}
+
+fn graph_page_href(raw_href: &str, active_level: &str) -> String {
+    let trimmed = raw_href.trim();
+    let stripped = trimmed
+        .strip_prefix("/factordb/")
+        .or_else(|| trimmed.strip_prefix("../"))
+        .unwrap_or(trimmed);
+    let normalized = if stripped.starts_with('#') {
+        format!("missions{stripped}")
+    } else if stripped == "/factordb" {
+        "../factordb".to_string()
+    } else {
+        stripped.to_string()
+    };
+
+    let (base, frag) = match normalized.split_once('#') {
+        Some((b, f)) => (b, Some(f)),
+        None => (normalized.as_str(), None),
+    };
+    let (path, existing_query) = match base.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (base, None),
+    };
+
+    let level_aware = path == "map"
+        || path == "missions"
+        || path == "workspaces"
+        || path == "tracks"
+        || path == "graph"
+        || path == "explore/recommend"
+        || path == "explore/journey"
+        || path.starts_with("workbench/")
+        || path.starts_with("workspaces/")
+        || path.starts_with("tracks/")
+        || path.starts_with("topics/")
+        || (!path.is_empty() && path.bytes().all(|b| b.is_ascii_digit()));
+
+    let query = match existing_query {
+        Some(q) => {
+            if level_aware
+                && !q
+                    .split('&')
+                    .any(|kv| kv.starts_with("level=") || kv.starts_with("difficulty="))
+            {
+                Some(format!("{q}&level={active_level}"))
+            } else {
+                Some(q.to_string())
+            }
+        }
+        None => {
+            if level_aware {
+                Some(format!("level={active_level}"))
+            } else {
+                None
+            }
+        }
+    };
+
+    let mut out = path.to_string();
+    if let Some(q) = query {
+        out.push('?');
+        out.push_str(&q);
+    }
+    if let Some(f) = frag {
+        out.push('#');
+        out.push_str(f);
+    }
+    out
+}
+
+fn graph_node_id_from_href(href: &str) -> Option<String> {
+    let no_frag = href.split('#').next().unwrap_or("");
+    let no_query = no_frag.split('?').next().unwrap_or("");
+    let path = no_query
+        .strip_prefix("/factordb/")
+        .or_else(|| no_query.strip_prefix("../"))
+        .unwrap_or(no_query);
+
+    if let Some(slug) = path
+        .strip_prefix("workbench/")
+        .or_else(|| path.strip_prefix("workspaces/"))
+    {
+        if WORKSPACES.iter().any(|w| w.slug == slug) {
+            return Some(format!("workbench:{slug}"));
+        }
+    }
+    if let Some(slug) = path.strip_prefix("topics/") {
+        if TOPIC_DEFS.iter().any(|t| t.slug == slug) {
+            return Some(format!("topic:{slug}"));
+        }
+    }
+    if let Some(method) = path.strip_prefix("method/") {
+        if !method.is_empty() {
+            return Some(format!("method:{method}"));
+        }
+    }
+    if let Some(slug) = path.strip_prefix("guides/") {
+        if RESEARCH_GUIDES.iter().any(|g| g.slug == slug) {
+            return Some(format!("guide:{slug}"));
+        }
+    }
+    if let Some(slug) = path.strip_prefix("tracks/") {
+        if TRACKS.iter().any(|tr| tr.slug == slug) {
+            return Some(format!("track:{slug}"));
+        }
+    }
+    if path == "missions" || path.is_empty() {
+        if let Some(frag) = href.split('#').nth(1) {
+            if MISSIONS.iter().any(|m| m.id == frag) {
+                return Some(format!("mission:{frag}"));
+            }
+        }
+    }
+    if !path.is_empty() && path.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(format!("record:{path}"));
+    }
+    None
+}
+
+fn graph_kind_from_node_id(id: &str) -> &'static str {
+    match id.split_once(':').map(|(k, _)| k) {
+        Some("workbench") => "Workbench",
+        Some("topic") => "Topic",
+        Some("method") => "Method",
+        Some("record") => "Record",
+        Some("guide") => "Guide",
+        Some("mission") => "Mission",
+        Some("track") => "Track",
+        _ => "Explore",
+    }
+}
+
+fn graph_kind_from_href(href: &str) -> &'static str {
+    let base = href.split('#').next().unwrap_or("");
+    let path = base.split('?').next().unwrap_or("");
+    if path.starts_with("collections") {
+        "Collection"
+    } else if path.starts_with("compare") {
+        "Compare"
+    } else if path.starts_with("timeline") {
+        "Timeline"
+    } else if path.starts_with("learn") {
+        "Curriculum"
+    } else if path.starts_with("explore") {
+        "Tool"
+    } else if path == "map" || path == "paths" || path == "missions" || path == "guides" {
+        "Hub"
+    } else {
+        "Explore"
+    }
+}
+
+fn push_graph_connection(out: &mut Vec<GraphConnection>, conn: GraphConnection) {
+    let same_target = |existing: &GraphConnection| -> bool {
+        if let (Some(a), Some(b)) = (&existing.target_node_id, &conn.target_node_id) {
+            return a == b;
+        }
+        existing.href == conn.href
+    };
+    if let Some(existing) = out.iter_mut().find(|e| same_target(e)) {
+        if conn.score > existing.score {
+            let mut merged_reason = conn.reason.clone();
+            if !existing.reason.is_empty() && !merged_reason.contains(&existing.reason) {
+                merged_reason.push_str(" · ");
+                merged_reason.push_str(&existing.reason);
+            }
+            *existing = conn;
+            existing.reason = merged_reason;
+        } else if !conn.reason.is_empty() && !existing.reason.contains(&conn.reason) {
+            existing.reason.push_str(" · ");
+            existing.reason.push_str(&conn.reason);
+        }
+    } else {
+        out.push(conn);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -10680,6 +12224,115 @@ mod tests {
         assert_eq!(p6, None);
 
         let _ = fs::remove_dir_all(&existing_dir);
+    }
+
+    #[test]
+    fn research_graph_navigator_covers_all_node_kinds_trails_and_difficulty_links() {
+        let store = FactorDbStore::new(None, 100);
+
+        let default_html = store.render_graph_navigator_html(None, None).unwrap();
+        assert!(default_html.contains("Research Graph Navigator"));
+        assert!(default_html.contains("1. Node Explorer"));
+        assert!(default_html.contains("2. Explainable Connections"));
+        assert!(default_html.contains("3. Suggested Research Trails"));
+        assert!(default_html.contains("RSA Factoring Challenge (RSA)"));
+        assert!(default_html.contains("Score "));
+        assert!(default_html.contains("<strong>Why?</strong>"));
+        assert!(default_html.contains("Inspect in Graph &rarr;"));
+        assert!(!default_html.contains("<script"));
+
+        // Exercise every node category and level preservation
+        for (node, level, expected_snippet) in [
+            ("workbench:gnfs", "advanced", "General Number Field Sieve (GNFS)"),
+            ("topic:ecm", "beginner", "Elliptic Curve Method (ECM)"),
+            ("method:pm1", "intermediate", "Method: pm1"),
+            (
+                "record:1522605027922533360535618378132637429718068114961380688657908494580122963258952897654000350692006139",
+                "advanced",
+                "RSA-100",
+            ),
+            (
+                "guide:gnfs",
+                "beginner",
+                "Research Guide: General Number Field Sieve (GNFS)",
+            ),
+            (
+                "mission:mission-1",
+                "advanced",
+                "Mission 1: How Would You Factor RSA-140?",
+            ),
+            ("track:rsa-gnfs", "beginner", "RSA &amp; GNFS Track (RSA)"),
+        ] {
+            let html = store
+                .render_graph_navigator_html(Some(node), Some(level))
+                .unwrap_or_else(|_| panic!("expected valid graph node {node}"));
+            assert!(
+                html.contains(expected_snippet),
+                "{node} missing expected title snippet {expected_snippet}"
+            );
+            assert!(
+                html.contains(&format!("level={level}")),
+                "{node} failed to preserve level={level}"
+            );
+            assert!(
+                html.contains(&format!("difficulty={level}")),
+                "{node} failed to propagate difficulty={level} to journey trail"
+            );
+            assert!(html.contains("Score "), "{node} missing scored connections");
+        }
+
+        // Invalid explicit nodes must return 404 NOT_FOUND
+        for bad_node in [
+            "unknown:xyz",
+            "workbench:missing",
+            "topic:nope",
+            "record:not_digits",
+        ] {
+            let err = store
+                .render_graph_navigator_html(Some(bad_node), None)
+                .err()
+                .unwrap_or_else(|| panic!("expected error for {bad_node}"));
+            assert_eq!(err.0, StatusCode::NOT_FOUND);
+        }
+
+        // Cross-links from Knowledge Map, Workbench, and FactorDB Index
+        let map_adv = store.render_map_html_at_level(Some("advanced"));
+        assert!(map_adv.contains("href=\"graph?level=advanced\">Graph Navigator</a>"));
+        let wb_gnfs = store
+            .render_workbench_html("gnfs", Some("beginner"))
+            .unwrap();
+        assert!(wb_gnfs.contains(
+            "href=\"../graph?node=workbench:gnfs&amp;level=beginner\">Graph navigator</a>"
+        ));
+        let index_html = store.render_index_html();
+        assert!(index_html.contains("href=\"factordb/graph\">Graph Navigator</a>"));
+
+        // Trails remain deterministic across renders and avoid repeated nodes
+        let walk_a = store
+            .render_graph_navigator_html(Some("workbench:gnfs"), Some("advanced"))
+            .unwrap();
+        let walk_b = store
+            .render_graph_navigator_html(Some("workbench:gnfs"), Some("advanced"))
+            .unwrap();
+        assert_eq!(walk_a, walk_b);
+        let first_trail = walk_a
+            .split("<ol class=\"graph-trail-list\">")
+            .nth(1)
+            .and_then(|s| s.split("</ol>").next())
+            .expect("Trail 1 list should be present");
+        let focus_targets: Vec<&str> = first_trail
+            .match_indices("graph?node=")
+            .map(|(idx, _)| {
+                let tail = &first_trail[idx..];
+                tail.split('&').next().unwrap_or(tail)
+            })
+            .collect();
+        let unique_focus: std::collections::HashSet<&str> = focus_targets.iter().copied().collect();
+        assert_eq!(
+            focus_targets.len(),
+            unique_focus.len(),
+            "Trail 1 should not revisit nodes: {focus_targets:?}"
+        );
     }
 
     #[test]

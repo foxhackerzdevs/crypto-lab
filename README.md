@@ -72,7 +72,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/workbench/:slug`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/graph`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/workbench/:slug`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -200,6 +200,7 @@ Response:
     "GET /factordb/missions",
     "GET /factordb/paths",
     "GET /factordb/map",
+    "GET /factordb/graph",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -1002,6 +1003,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
   - `/factordb/missions` — Research Missions (`RSA-140`, `ECM vs p−1`, `Euler -> Cunningham`) & `M127` Guided Investigation
   - `/factordb/paths` — Curated Exploration Paths (`Cryptography`, `Factorization`, `Prime Discovery`, `Fermat & Cunningham`)
   - `/factordb/map` — Central Knowledge Map across collections, topics, methods, records, and learning journeys
+  - `/factordb/graph` (`?node=...&level=...`) — Zero-JS Research Graph Navigator across workbenches, topics, methods, records, guides, missions, and tracks with explainable connection scores and suggested research trails
 
 ### Release Verification
 
@@ -1035,6 +1037,7 @@ The release suite currently contains 79 Rust tests, including workspace and work
 - `/crypto-api/factordb/tracks/rsa-gnfs`
 - `/crypto-api/factordb/explore/journey?interest=primes&depth=quick`
 - `/crypto-api/factordb/map?level=advanced`
+- `/crypto-api/factordb/graph?node=workbench:gnfs&level=advanced`
 
 ### Snapshot Persistence
 

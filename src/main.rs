@@ -130,6 +130,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/missions",
     "GET /factordb/paths",
     "GET /factordb/map",
+    "GET /factordb/graph",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -2239,6 +2240,18 @@ async fn factordb_map_page(Query(q): Query<TrackQuery>) -> Html<String> {
     })
 }
 
+#[derive(Deserialize)]
+struct GraphQuery {
+    node: Option<String>,
+    level: Option<String>,
+}
+
+async fn factordb_graph_page(Query(q): Query<GraphQuery>) -> Result<Html<String>, ApiError> {
+    let html =
+        factordb_store().render_graph_navigator_html(q.node.as_deref(), q.level.as_deref())?;
+    Ok(Html(html))
+}
+
 async fn factordb_compare_page() -> Html<String> {
     Html(factordb_store().render_compare_html())
 }
@@ -2445,6 +2458,7 @@ fn app() -> Router {
         .route("/factordb/missions", get(factordb_missions_page))
         .route("/factordb/paths", get(factordb_paths_page))
         .route("/factordb/map", get(factordb_map_page))
+        .route("/factordb/graph", get(factordb_graph_page))
         .route("/factordb/method/:method", get(factordb_method_page))
         .route("/factordb/history/:n", get(factordb_history_page))
         .route("/factordb/:n", get(factordb_record_page))
@@ -2564,6 +2578,11 @@ mod tests {
             .unwrap()
             .iter()
             .any(|endpoint| endpoint == "GET /factordb/tracks/:slug"));
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /factordb/graph"));
     }
 
     #[tokio::test]
@@ -3931,6 +3950,14 @@ mod tests {
             "/factordb/paths",
             "/factordb/map",
             "/factordb/map?level=advanced",
+            "/factordb/graph",
+            "/factordb/graph?node=workbench:gnfs&level=advanced",
+            "/factordb/graph?node=topic:ecm&level=beginner",
+            "/factordb/graph?node=method:pm1&level=intermediate",
+            "/factordb/graph?node=guide:gnfs&level=beginner",
+            "/factordb/graph?node=mission:mission-1&level=advanced",
+            "/factordb/graph?node=track:rsa-gnfs&level=beginner",
+            "/factordb/graph?node=record:F6&level=intermediate",
             "/factordb/1000036000099?level=advanced",
             "/factordb/method/ecm",
             "/factordb/history/1000036000099",
@@ -3954,6 +3981,16 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(unknown_workbench.status(), StatusCode::NOT_FOUND);
+
+        let unknown_graph_node = app()
+            .oneshot(
+                Request::get("/factordb/graph?node=unknown:xyz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unknown_graph_node.status(), StatusCode::NOT_FOUND);
 
         let rnd_res = app()
             .oneshot(
