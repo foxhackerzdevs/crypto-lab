@@ -1006,8 +1006,8 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
   - `/factordb/missions` — Research Missions (`RSA-140`, `ECM vs p−1`, `Euler -> Cunningham`) & `M127` Guided Investigation
   - `/factordb/paths` — Curated Exploration Paths (`Cryptography`, `Factorization`, `Prime Discovery`, `Fermat & Cunningham`)
   - `/factordb/map` — Central Knowledge Map across collections, topics, methods, records, and learning journeys
-  - `/factordb/graph` (`?node=...&level=...`) — Zero-JS Research Graph Navigator across workbenches, topics, methods, records, guides, missions, and tracks with explainable connection scores and suggested research trails
-  - `/factordb/graph/path` (`?from=...&to=...&level=...`) — Zero-JS Research Graph Path Finder computing shortest highest-weighted routes between any two graph nodes with hop-by-hop score explanations
+  - `/factordb/graph` (`?node=...&level=...`) — Zero-JS Research Graph Navigator across workbenches, topics, methods, records, guides, missions, and tracks with an inline SVG neighborhood diagram, explainable connection scores, and suggested research trails
+  - `/factordb/graph/path` (`?from=...&to=...&level=...`) — Zero-JS Research Graph Path Finder computing shortest highest-weighted routes between any two graph nodes with SVG route highlighting and hop-by-hop score explanations
 
 ### Release Verification
 

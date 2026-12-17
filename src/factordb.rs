@@ -6583,6 +6583,12 @@ impl FactorDbStore {
             .map(|f| format!("<span class=\"badge\">{}</span>", html_escape(f)))
             .collect::<Vec<_>>()
             .join(" ");
+        let neighborhood_svg = render_graph_neighborhood_svg(
+            active_node.kind_label(),
+            &active_meta.title,
+            &connections,
+            active_level,
+        );
 
         Ok(format!(
             r##"<!doctype html>
@@ -6656,6 +6662,17 @@ impl FactorDbStore {
         <a class="pill" href="graph?node=workbench:rsa&amp;level={active_level}">Reset to RSA Hub</a>
       </div>
     </div>
+  </section>
+
+  <section class="panel" id="neighborhood-map">
+    <div class="graph-path-header" style="margin-bottom:0.6rem;">
+      <div>
+        <h2 style="margin-bottom:0.2rem;">Neighborhood Diagram</h2>
+        <p class="muted" style="margin:0;">Server-rendered SVG view of <strong>{node_title}</strong> and its highest-scoring adjacent nodes. Click any node to focus it.</p>
+      </div>
+      <a class="pill" href="../v1/factordb/graph?node={active_id_esc}&amp;level={active_level}">JSON API</a>
+    </div>
+    <div class="graph-svg-wrap">{neighborhood_svg}</div>
   </section>
 
   <section class="panel" id="connections">
@@ -6764,10 +6781,24 @@ impl FactorDbStore {
 
         let route_section = match solution {
             Some(sol) if sol.hops.is_empty() => {
+                let path_svg = render_graph_path_svg(
+                    &start_id,
+                    start_node.kind_label(),
+                    &start_meta.title,
+                    &[],
+                    active_level,
+                    0,
+                );
                 format!(
                     "<section class=\"panel\" id=\"path-result\">\
+<div class=\"graph-path-header\">\
+<div>\
 <h2>2. Route Summary (0 hops)</h2>\
-<p class=\"muted\">Start and target resolve to the same graph node: <strong>{}</strong>.</p>\
+<p class=\"muted\" style=\"margin:0;\">Start and target resolve to the same graph node: <strong>{}</strong>.</p>\
+</div>\
+<a class=\"pill\" href=\"../../v1/factordb/graph?from={}&amp;to={}&amp;level={}\">JSON API</a>\
+</div>\
+<div class=\"graph-svg-wrap\">{path_svg}</div>\
 <div class=\"graph-path-summary\">\
 <span class=\"badge\">{}</span>\
 <a href=\"{}\"><strong>{}</strong></a>\
@@ -6777,6 +6808,9 @@ impl FactorDbStore {
 </div>\
 </section>",
                     html_escape(&start_meta.title),
+                    html_escape(&start_id),
+                    html_escape(&target_id),
+                    html_escape(active_level),
                     html_escape(start_node.kind_label()),
                     html_escape(&start_page_href),
                     html_escape(&start_meta.title),
@@ -6787,6 +6821,14 @@ impl FactorDbStore {
             }
             Some(sol) => {
                 let hop_count = sol.hops.len();
+                let path_svg = render_graph_path_svg(
+                    &start_id,
+                    start_node.kind_label(),
+                    &start_meta.title,
+                    &sol.hops,
+                    active_level,
+                    sol.total_score,
+                );
                 let mut steps_html = String::new();
                 steps_html.push_str(&format!(
                     "<li class=\"graph-path-node\">\
@@ -6841,18 +6883,23 @@ impl FactorDbStore {
 <h2>2. Route Summary ({hop_count} {hop_word})</h2>\
 <p class=\"muted\" style=\"margin:0;\" data-slop-allow=\"oversized-number\">Shortest highest-weighted path from <strong>{}</strong> to <strong>{}</strong>.</p>\
 </div>\
-<div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">\
+<div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;\">\
 <span class=\"badge\">{hop_count} {hop_word}</span>\
 <span class=\"badge\">Total score: {} pts</span>\
 <span class=\"badge\">Difficulty: {}</span>\
+<a class=\"pill\" href=\"../../v1/factordb/graph?from={}&amp;to={}&amp;level={}\">JSON API</a>\
 </div>\
 </div>\
+<div class=\"graph-svg-wrap\" style=\"margin-bottom:0.85rem;\">{path_svg}</div>\
 <ol class=\"graph-path-steps\">{steps_html}</ol>\
 </section>",
                     html_escape(&start_meta.title),
                     html_escape(&target_meta.title),
                     sol.total_score,
                     html_escape(active_level_label),
+                    html_escape(&start_id),
+                    html_escape(&target_id),
+                    html_escape(active_level),
                     hop_word = if hop_count == 1 { "hop" } else { "hops" },
                 )
             }
@@ -9484,6 +9531,18 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
 .graph-path-node { padding: 0.75rem 0; border-top: 1px solid var(--border); }
 .graph-path-node-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .graph-path-edge { margin: 0 0 0 0.85rem; padding: 0.45rem 0 0.65rem 1rem; border-left: 2px solid var(--border); }
+.graph-svg-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 0.5rem; }
+.graph-svg { width: 100%; height: auto; display: block; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+.graph-svg-node { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; transition: stroke 0.15s ease; }
+.graph-svg-node-center { fill: var(--panel); stroke: var(--accent); stroke-width: 2.5; }
+.graph-svg-node-highlight { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+.graph-svg-link:hover .graph-svg-node, .graph-svg-link:focus-visible .graph-svg-node { stroke: var(--accent); stroke-width: 2.25; }
+.graph-svg-link:focus-visible { outline: none; }
+.graph-svg-title { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.graph-svg-meta { fill: var(--muted); font-size: 10.5px; font-weight: 500; }
+.graph-svg-score-pill { fill: var(--panel); stroke: var(--border); stroke-width: 1; }
+.graph-svg-score-text { fill: var(--accent); font-size: 10.5px; font-weight: 600; }
+.graph-svg-path-edge { stroke: var(--accent); stroke-width: 2.5; }
 @media (max-width: 780px) {
   .graph-path-form { grid-template-columns: minmax(0, 1fr); }
 }
@@ -12191,6 +12250,231 @@ fn push_graph_connection(out: &mut Vec<GraphConnection>, conn: GraphConnection) 
     }
 }
 
+fn svg_truncate(raw: &str, max_chars: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let keep = max_chars.saturating_sub(3);
+    let prefix: String = trimmed.chars().take(keep).collect();
+    format!("{prefix}...")
+}
+
+fn render_graph_neighborhood_svg(
+    active_kind: &str,
+    active_title: &str,
+    connections: &[GraphConnection],
+    active_level: &str,
+) -> String {
+    let neighbors: Vec<&GraphConnection> = connections.iter().take(8).collect();
+    let count = neighbors.len();
+    let cx = 420.0_f64;
+    let cy = 220.0_f64;
+    let max_score = neighbors.iter().map(|c| c.score).max().unwrap_or(1).max(1);
+
+    let mut edges_svg = String::new();
+    let mut nodes_svg = String::new();
+
+    for (idx, conn) in neighbors.iter().enumerate() {
+        let theta = -std::f64::consts::FRAC_PI_2
+            + (2.0 * std::f64::consts::PI * (idx as f64) / (count.max(1) as f64));
+        let nx = (cx + 295.0 * theta.cos()).clamp(92.0, 748.0);
+        let ny = (cy + 150.0 * theta.sin()).clamp(42.0, 398.0);
+        let mx = cx + (nx - cx) * 0.54;
+        let my = cy + (ny - cy) * 0.54;
+
+        let stroke_w = 1.4 + (conn.score as f64 / max_score as f64) * 2.1;
+        let edge_stroke = if idx < 3 {
+            "var(--accent)"
+        } else {
+            "var(--border)"
+        };
+        let edge_opacity = if idx < 3 { "0.85" } else { "0.95" };
+        edges_svg.push_str(&format!(
+            "<line x1=\"{cx:.1}\" y1=\"{cy:.1}\" x2=\"{nx:.1}\" y2=\"{ny:.1}\" stroke=\"{edge_stroke}\" stroke-width=\"{stroke_w:.1}\" stroke-opacity=\"{edge_opacity}\" />",
+        ));
+        edges_svg.push_str(&format!(
+            "<g aria-hidden=\"true\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"44\" height=\"18\" rx=\"9\" class=\"graph-svg-score-pill\" /><text x=\"{mx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-score-text\">{} pts</text></g>",
+            mx - 22.0,
+            my - 9.0,
+            my + 3.5,
+            conn.score,
+        ));
+
+        let link_href = conn.target_node_id.as_ref().map_or_else(
+            || conn.href.clone(),
+            |id| format!("graph?node={id}&level={active_level}"),
+        );
+        let tooltip = format!(
+            "{} ({}) — Score {} pts: {}",
+            conn.label, conn.kind, conn.score, conn.reason
+        );
+        let sub_text = format!("{} · {} pts", conn.kind, conn.score);
+        let label_text = svg_truncate(&conn.label, 21);
+
+        nodes_svg.push_str(&format!(
+            "<a class=\"graph-svg-link\" href=\"{}\">\
+<title>{}</title>\
+<rect x=\"{:.1}\" y=\"{:.1}\" width=\"164\" height=\"52\" rx=\"10\" class=\"graph-svg-node\" />\
+<text x=\"{nx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-meta\">{}</text>\
+<text x=\"{nx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-title\">{}</text>\
+</a>",
+            html_escape(&link_href),
+            html_escape(&tooltip),
+            nx - 82.0,
+            ny - 26.0,
+            ny - 5.0,
+            html_escape(&sub_text),
+            ny + 13.0,
+            html_escape(&label_text),
+        ));
+    }
+
+    let center_label = svg_truncate(active_title, 24);
+    let center_sub = format!("{active_kind} · Active");
+    let svg_title = format!("{active_title} neighborhood graph");
+    let svg_desc = format!(
+        "Graph centered on {active_title} ({active_kind}) showing {count} highest-scoring connected nodes."
+    );
+
+    format!(
+        "<svg class=\"graph-svg\" viewBox=\"0 0 840 440\" role=\"img\" aria-labelledby=\"graph-svg-title graph-svg-desc\">\
+<title id=\"graph-svg-title\">{}</title>\
+<desc id=\"graph-svg-desc\">{}</desc>\
+{edges_svg}\
+{nodes_svg}\
+<g>\
+<title>{} ({})</title>\
+<rect x=\"{:.1}\" y=\"{:.1}\" width=\"192\" height=\"64\" rx=\"12\" class=\"graph-svg-node-center\" />\
+<text x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-meta\">{}</text>\
+<text x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-title\">{}</text>\
+</g>\
+</svg>",
+        html_escape(&svg_title),
+        html_escape(&svg_desc),
+        html_escape(active_title),
+        html_escape(active_kind),
+        cx - 96.0,
+        cy - 32.0,
+        cy - 7.0,
+        html_escape(&center_sub),
+        cy + 14.0,
+        html_escape(&center_label),
+    )
+}
+
+fn render_graph_path_svg(
+    start_id: &str,
+    start_kind: &str,
+    start_title: &str,
+    hops: &[GraphPathHop],
+    active_level: &str,
+    total_score: usize,
+) -> String {
+    let mut nodes: Vec<(String, &str, String)> =
+        vec![(start_id.to_string(), start_kind, start_title.to_string())];
+    for hop in hops {
+        nodes.push((hop.to_id.clone(), hop.to_kind, hop.to_label.clone()));
+    }
+
+    let count = nodes.len();
+    let coords: Vec<(f64, f64)> = (0..count)
+        .map(|i| {
+            let x = if count == 1 {
+                420.0
+            } else {
+                95.0 + 650.0 * (i as f64) / ((count - 1) as f64)
+            };
+            let y = if count <= 3 {
+                130.0
+            } else if i % 2 == 0 {
+                92.0
+            } else {
+                168.0
+            };
+            (x, y)
+        })
+        .collect();
+
+    let mut edges_svg = String::new();
+    for (idx, hop) in hops.iter().enumerate() {
+        let (x1, y1) = coords[idx];
+        let (x2, y2) = coords[idx + 1];
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        let dist = (dx * dx + dy * dy).sqrt().max(1.0);
+        let sx = x1 + (dx / dist) * 40.0;
+        let sy = y1 + (dy / dist) * 18.0;
+        let ex = x2 - (dx / dist) * 44.0;
+        let ey = y2 - (dy / dist) * 20.0;
+        let mx = (sx + ex) / 2.0;
+        let my = (sy + ey) / 2.0;
+
+        edges_svg.push_str(&format!(
+            "<line x1=\"{sx:.1}\" y1=\"{sy:.1}\" x2=\"{ex:.1}\" y2=\"{ey:.1}\" class=\"graph-svg-path-edge\" marker-end=\"url(#graph-path-arrow)\" />",
+        ));
+        edges_svg.push_str(&format!(
+            "<g aria-hidden=\"true\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"48\" height=\"18\" rx=\"9\" class=\"graph-svg-score-pill\" /><text x=\"{mx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-score-text\">+{} pts</text></g>",
+            mx - 24.0,
+            my - 9.0,
+            my + 3.5,
+            hop.score,
+        ));
+    }
+
+    let mut nodes_svg = String::new();
+    for (idx, (id, kind, title)) in nodes.iter().enumerate() {
+        let (nx, ny) = coords[idx];
+        let rect_cls = if idx == 0 || idx + 1 == count {
+            "graph-svg-node-center"
+        } else {
+            "graph-svg-node-highlight"
+        };
+        let sub = format!("{}. {}", idx + 1, kind);
+        let short_label = svg_truncate(title, 19);
+        nodes_svg.push_str(&format!(
+            "<a class=\"graph-svg-link\" href=\"../graph?node={}&amp;level={}\">\
+<title>{} ({}) — Inspect in Graph</title>\
+<rect x=\"{:.1}\" y=\"{:.1}\" width=\"156\" height=\"52\" rx=\"10\" class=\"{rect_cls}\" />\
+<text x=\"{nx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-meta\">{}</text>\
+<text x=\"{nx:.1}\" y=\"{:.1}\" text-anchor=\"middle\" class=\"graph-svg-title\">{}</text>\
+</a>",
+            html_escape(id),
+            html_escape(active_level),
+            html_escape(title),
+            html_escape(kind),
+            nx - 78.0,
+            ny - 26.0,
+            ny - 5.0,
+            html_escape(&sub),
+            ny + 13.0,
+            html_escape(&short_label),
+        ));
+    }
+
+    let end_title = nodes
+        .last()
+        .map(|(_, _, t)| t.as_str())
+        .unwrap_or(start_title);
+    let svg_title = format!("Highlighted research path from {start_title} to {end_title}");
+    let svg_desc = format!(
+        "Shortest highest-weighted route across {} hops (total score {total_score} pts).",
+        hops.len()
+    );
+
+    format!(
+        "<svg class=\"graph-svg\" viewBox=\"0 0 840 260\" role=\"img\" aria-labelledby=\"path-svg-title path-svg-desc\">\
+<title id=\"path-svg-title\">{}</title>\
+<desc id=\"path-svg-desc\">{}</desc>\
+<defs><marker id=\"graph-path-arrow\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"var(--accent)\" /></marker></defs>\
+{edges_svg}\
+{nodes_svg}\
+</svg>",
+        html_escape(&svg_title),
+        html_escape(&svg_desc),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -13266,6 +13550,10 @@ mod tests {
         );
         assert!(walk_a.contains("graph-browse-row"));
         assert!(walk_a.contains("href=\"graph/path?from=workbench:gnfs&amp;level=advanced\""));
+        assert!(walk_a.contains("<svg class=\"graph-svg\""));
+        assert!(walk_a.contains("aria-labelledby=\"graph-svg-title graph-svg-desc\""));
+        assert!(walk_a.contains("id=\"neighborhood-map\""));
+        assert!(walk_a.contains("../v1/factordb/graph?node=workbench:gnfs&amp;level=advanced"));
         assert!(map_adv.contains("href=\"graph/path?level=advanced\">Path Finder</a>"));
     }
 
@@ -13321,7 +13609,7 @@ mod tests {
             .unwrap();
         assert!(no_path.contains("2. No Direct Route Found (within 6 hops)"));
 
-        // Deterministic repeated renders
+        // Deterministic repeated renders (including SVG path highlighting)
         let a = store
             .render_graph_path_html(
                 Some("method:pm1"),
@@ -13337,6 +13625,11 @@ mod tests {
             )
             .unwrap();
         assert_eq!(a, b);
+        assert!(a.contains("<svg class=\"graph-svg\""));
+        assert!(a.contains("aria-labelledby=\"path-svg-title path-svg-desc\""));
+        assert!(a.contains("marker-end=\"url(#graph-path-arrow)\""));
+        assert!(a.contains("graph-svg-node-center"));
+        assert!(a.contains("../../v1/factordb/graph?from=method:pm1&amp;to=workbench:cunningham&amp;level=intermediate"));
 
         // Invalid explicit endpoints return 404 NOT_FOUND
         assert_eq!(
