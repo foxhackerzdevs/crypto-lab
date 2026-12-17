@@ -70,6 +70,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/methods` | Public | Method leaderboard statistics |
 | GET | `/v1/factordb/completions` | Public | Recent `FF` completions |
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
+| GET | `/v1/factordb/graph` | Public | Research Graph JSON API (`node`, `from`/`to`, `category`, `level`, `limit`) |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
 | GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/graph`, `/graph/path`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/workbench/:slug`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
@@ -170,6 +171,7 @@ Response:
     "GET /v1/factordb/methods",
     "GET /v1/factordb/completions",
     "GET /v1/factordb/dashboard",
+    "GET /v1/factordb/graph",
     "GET /factordb",
     "GET /factordb/dashboard",
     "GET /factordb/highlights",
@@ -1041,6 +1043,7 @@ The release suite currently contains 80 Rust tests, including Research Graph Nav
 - `/crypto-api/factordb/map?level=advanced`
 - `/crypto-api/factordb/graph?node=workbench:gnfs&level=advanced`
 - `/crypto-api/factordb/graph/path?from=record:F6&to=topic:ecm&level=intermediate`
+- `/crypto-api/v1/factordb/graph?node=workbench:gnfs&level=advanced`
 
 ### Snapshot Persistence
 

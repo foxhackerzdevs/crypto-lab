@@ -100,6 +100,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /v1/factordb/methods",
     "GET /v1/factordb/completions",
     "GET /v1/factordb/dashboard",
+    "GET /v1/factordb/graph",
     "GET /factordb",
     "GET /factordb/dashboard",
     "GET /factordb/highlights",
@@ -2041,6 +2042,30 @@ async fn factordb_dashboard() -> Json<serde_json::Value> {
     Json(serde_json::to_value(res).unwrap())
 }
 
+#[derive(Deserialize)]
+struct FactorDbGraphApiQuery {
+    node: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    category: Option<String>,
+    level: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn factordb_graph_api(
+    Query(q): Query<FactorDbGraphApiQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let res = factordb_store().graph_json(
+        q.node.as_deref(),
+        q.from.as_deref(),
+        q.to.as_deref(),
+        q.category.as_deref(),
+        q.level.as_deref(),
+        q.limit,
+    )?;
+    Ok(Json(serde_json::to_value(res).unwrap()))
+}
+
 async fn factordb_index_page() -> Html<String> {
     Html(factordb_store().render_index_html())
 }
@@ -2429,6 +2454,7 @@ fn app() -> Router {
         .route("/v1/factordb/methods", get(factordb_methods))
         .route("/v1/factordb/completions", get(factordb_completions))
         .route("/v1/factordb/dashboard", get(factordb_dashboard))
+        .route("/v1/factordb/graph", get(factordb_graph_api))
         .route("/factordb", get(factordb_index_page))
         .route("/factordb/dashboard", get(factordb_dashboard_page))
         .route("/factordb/highlights", get(factordb_highlights_page))
@@ -2608,6 +2634,11 @@ mod tests {
             .unwrap()
             .iter()
             .any(|endpoint| endpoint == "GET /factordb/graph/path"));
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /v1/factordb/graph"));
     }
 
     #[tokio::test]
@@ -3992,6 +4023,10 @@ mod tests {
             "/v1/factordb/methods",
             "/v1/factordb/completions",
             "/v1/factordb/dashboard",
+            "/v1/factordb/graph",
+            "/v1/factordb/graph?category=topic&level=advanced&limit=5",
+            "/v1/factordb/graph?node=workbench:gnfs&level=advanced",
+            "/v1/factordb/graph?from=record:F6&to=topic:ecm&level=beginner",
         ] {
             let res = app()
                 .oneshot(Request::get(path).body(Body::empty()).unwrap())
@@ -4029,6 +4064,36 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(unknown_graph_path.status(), StatusCode::NOT_FOUND);
+
+        let graph_api_bad_cat = app()
+            .oneshot(
+                Request::get("/v1/factordb/graph?category=invalid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(graph_api_bad_cat.status(), StatusCode::BAD_REQUEST);
+
+        let graph_api_missing_to = app()
+            .oneshot(
+                Request::get("/v1/factordb/graph?from=workbench:gnfs")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(graph_api_missing_to.status(), StatusCode::BAD_REQUEST);
+
+        let graph_api_unknown_node = app()
+            .oneshot(
+                Request::get("/v1/factordb/graph?node=unknown:xyz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(graph_api_unknown_node.status(), StatusCode::NOT_FOUND);
 
         let rnd_res = app()
             .oneshot(

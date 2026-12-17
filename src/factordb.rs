@@ -199,6 +199,89 @@ pub struct RecentEntry {
     pub updated_at: u64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphJsonNode {
+    pub id: String,
+    pub category: String,
+    pub kind: String,
+    pub title: String,
+    pub summary: String,
+    pub page_path: String,
+    pub graph_path: String,
+    pub facts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphJsonEdge {
+    pub from: String,
+    pub to: Option<String>,
+    pub to_kind: String,
+    pub label: String,
+    pub href: String,
+    pub score: usize,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphJsonTrailStep {
+    pub node_id: Option<String>,
+    pub kind: String,
+    pub label: String,
+    pub href: String,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphJsonTrail {
+    pub title: String,
+    pub summary: String,
+    pub steps: Vec<GraphJsonTrailStep>,
+    pub cta_href: String,
+    pub cta_label: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphJsonPathHop {
+    pub from: String,
+    pub to: String,
+    pub to_kind: String,
+    pub to_label: String,
+    pub to_href: String,
+    pub score: usize,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphJsonPath {
+    pub from: String,
+    pub to: String,
+    pub found: bool,
+    pub hop_count: usize,
+    pub total_score: usize,
+    pub hops: Vec<GraphJsonPathHop>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphJsonSummary {
+    pub total_catalog_nodes: usize,
+    pub returned_nodes: usize,
+    pub returned_edges: usize,
+    pub category_counts: std::collections::BTreeMap<String, usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GraphApiResponse {
+    pub mode: String,
+    pub level: String,
+    pub category_filter: Option<String>,
+    pub summary: GraphJsonSummary,
+    pub active_node: Option<GraphJsonNode>,
+    pub nodes: Vec<GraphJsonNode>,
+    pub edges: Vec<GraphJsonEdge>,
+    pub trails: Vec<GraphJsonTrail>,
+    pub path: Option<GraphJsonPath>,
+}
+
 pub struct FactorDbStore {
     records: RwLock<HashMap<String, NumberRecord>>,
     snapshot_path: Option<PathBuf>,
@@ -7028,6 +7111,332 @@ impl FactorDbStore {
         Ok(None)
     }
 
+    pub fn graph_json(
+        &self,
+        node: Option<&str>,
+        from: Option<&str>,
+        to: Option<&str>,
+        category: Option<&str>,
+        level: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<GraphApiResponse, MathError> {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate")).to_string();
+        let category_filter = normalize_graph_category_filter(category)?;
+        let edge_limit = limit.map(|l| l.clamp(1, 500));
+
+        let all_ids = self.collect_all_catalog_node_ids();
+        let mut category_counts: std::collections::BTreeMap<String, usize> =
+            std::collections::BTreeMap::new();
+        for id in &all_ids {
+            *category_counts
+                .entry(graph_category_from_id(id).to_string())
+                .or_insert(0) += 1;
+        }
+        let total_catalog_nodes = all_ids.len();
+
+        let from_trimmed = from.map(str::trim).filter(|s| !s.is_empty());
+        let to_trimmed = to.map(str::trim).filter(|s| !s.is_empty());
+        let node_trimmed = node.map(str::trim).filter(|s| !s.is_empty());
+
+        if from_trimmed.is_some() || to_trimmed.is_some() {
+            let (Some(raw_from), Some(raw_to)) = (from_trimmed, to_trimmed) else {
+                return Err(MathError(
+                    StatusCode::BAD_REQUEST,
+                    "Both from and to parameters are required for graph path queries",
+                ));
+            };
+            let start_node = self.resolve_graph_node(Some(raw_from))?;
+            let target_node = self.resolve_graph_node(Some(raw_to))?;
+            let start_id = start_node.id();
+            let target_id = target_node.id();
+            let solution = self.find_best_graph_path(&start_node, &target_node, &active_level)?;
+
+            let mut nodes = vec![self.build_graph_json_node(&start_node, &active_level)];
+            let mut seen_nodes: std::collections::HashSet<String> =
+                std::collections::HashSet::from([start_id.clone()]);
+            let mut edges = Vec::new();
+            let mut path_hops = Vec::new();
+
+            let (found, total_score) = match solution {
+                Some(sol) => {
+                    let mut prev_id = start_id.clone();
+                    for hop in &sol.hops {
+                        let hop_href =
+                            format!("/factordb/{}", graph_page_href(&hop.to_href, &active_level));
+                        if seen_nodes.insert(hop.to_id.clone()) {
+                            if let Ok(resolved) = self.resolve_graph_node(Some(&hop.to_id)) {
+                                nodes.push(self.build_graph_json_node(&resolved, &active_level));
+                            }
+                        }
+                        edges.push(GraphJsonEdge {
+                            from: prev_id.clone(),
+                            to: Some(hop.to_id.clone()),
+                            to_kind: hop.to_kind.to_string(),
+                            label: hop.to_label.clone(),
+                            href: hop_href.clone(),
+                            score: hop.score,
+                            reason: hop.reason.clone(),
+                        });
+                        path_hops.push(GraphJsonPathHop {
+                            from: prev_id,
+                            to: hop.to_id.clone(),
+                            to_kind: hop.to_kind.to_string(),
+                            to_label: hop.to_label.clone(),
+                            to_href: hop_href,
+                            score: hop.score,
+                            reason: hop.reason.clone(),
+                        });
+                        prev_id = hop.to_id.clone();
+                    }
+                    (true, sol.total_score)
+                }
+                None => (false, 0),
+            };
+
+            if seen_nodes.insert(target_id.clone()) {
+                nodes.push(self.build_graph_json_node(&target_node, &active_level));
+            }
+            if let Some(cat) = &category_filter {
+                nodes.retain(|n| n.category == *cat);
+                edges.retain(|e| {
+                    e.to.as_deref().map(graph_category_from_id).unwrap_or("") == cat.as_str()
+                });
+            }
+            if let Some(lim) = edge_limit {
+                edges.truncate(lim);
+            }
+
+            let summary = GraphJsonSummary {
+                total_catalog_nodes,
+                returned_nodes: nodes.len(),
+                returned_edges: edges.len(),
+                category_counts,
+            };
+            return Ok(GraphApiResponse {
+                mode: "path".to_string(),
+                level: active_level,
+                category_filter,
+                summary,
+                active_node: None,
+                nodes,
+                edges,
+                trails: Vec::new(),
+                path: Some(GraphJsonPath {
+                    from: start_id,
+                    to: target_id,
+                    found,
+                    hop_count: path_hops.len(),
+                    total_score,
+                    hops: path_hops,
+                }),
+            });
+        }
+
+        if let Some(raw_node) = node_trimmed {
+            let resolved = self.resolve_graph_node(Some(raw_node))?;
+            let active_id = resolved.id();
+            let active_json = self.build_graph_json_node(&resolved, &active_level);
+            let connections = self.graph_connections_for_node(&resolved, &active_level)?;
+            let trails =
+                self.build_graph_research_trails(&resolved, &connections, &active_level)?;
+
+            let mut edges: Vec<GraphJsonEdge> = connections
+                .iter()
+                .filter(|conn| {
+                    category_filter.as_ref().is_none_or(|cat| {
+                        conn.target_node_id
+                            .as_deref()
+                            .is_some_and(|tid| graph_category_from_id(tid) == cat.as_str())
+                            || conn.kind.eq_ignore_ascii_case(cat)
+                    })
+                })
+                .map(|conn| GraphJsonEdge {
+                    from: active_id.clone(),
+                    to: conn.target_node_id.clone(),
+                    to_kind: conn.kind.to_string(),
+                    label: conn.label.clone(),
+                    href: format!("/factordb/{}", conn.href),
+                    score: conn.score,
+                    reason: conn.reason.clone(),
+                })
+                .collect();
+
+            edges.sort_by(|a, b| {
+                std::cmp::Reverse(a.score)
+                    .cmp(&std::cmp::Reverse(b.score))
+                    .then_with(|| a.label.cmp(&b.label))
+                    .then_with(|| a.href.cmp(&b.href))
+            });
+            if let Some(lim) = edge_limit {
+                edges.truncate(lim);
+            }
+
+            let mut nodes = vec![active_json.clone()];
+            let mut seen_nodes: std::collections::HashSet<String> =
+                std::collections::HashSet::from([active_id]);
+            for edge in &edges {
+                if let Some(to_id) = &edge.to {
+                    if seen_nodes.insert(to_id.clone()) {
+                        if let Ok(target) = self.resolve_graph_node(Some(to_id)) {
+                            nodes.push(self.build_graph_json_node(&target, &active_level));
+                        }
+                    }
+                }
+            }
+
+            let json_trails = trails
+                .into_iter()
+                .map(|trail| GraphJsonTrail {
+                    title: trail.title,
+                    summary: trail.summary,
+                    steps: trail
+                        .steps
+                        .into_iter()
+                        .map(|s| GraphJsonTrailStep {
+                            node_id: s.node_id,
+                            kind: s.kind.to_string(),
+                            label: s.label,
+                            href: format!("/factordb/{}", s.href),
+                            note: s.note,
+                        })
+                        .collect(),
+                    cta_href: format!("/factordb/{}", trail.cta_href),
+                    cta_label: trail.cta_label,
+                })
+                .collect();
+
+            let summary = GraphJsonSummary {
+                total_catalog_nodes,
+                returned_nodes: nodes.len(),
+                returned_edges: edges.len(),
+                category_counts,
+            };
+            return Ok(GraphApiResponse {
+                mode: "node".to_string(),
+                level: active_level,
+                category_filter,
+                summary,
+                active_node: Some(active_json),
+                nodes,
+                edges,
+                trails: json_trails,
+                path: None,
+            });
+        }
+
+        // Catalog mode: deterministic ordered nodes & edges, optionally filtered by category
+        let mut nodes = Vec::new();
+        let mut edges = Vec::new();
+
+        for id in &all_ids {
+            if category_filter
+                .as_ref()
+                .is_some_and(|cat| graph_category_from_id(id) != cat.as_str())
+            {
+                continue;
+            }
+            let resolved = self.resolve_graph_node(Some(id))?;
+            nodes.push(self.build_graph_json_node(&resolved, &active_level));
+            for conn in self.graph_connections_for_node(&resolved, &active_level)? {
+                let Some(to_id) = conn.target_node_id else {
+                    continue;
+                };
+                edges.push(GraphJsonEdge {
+                    from: id.clone(),
+                    to: Some(to_id),
+                    to_kind: conn.kind.to_string(),
+                    label: conn.label,
+                    href: format!("/factordb/{}", conn.href),
+                    score: conn.score,
+                    reason: conn.reason,
+                });
+            }
+        }
+
+        nodes.sort_by(|a, b| {
+            graph_category_rank(&a.category)
+                .cmp(&graph_category_rank(&b.category))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        edges.sort_by(|a, b| {
+            a.from
+                .cmp(&b.from)
+                .then_with(|| std::cmp::Reverse(a.score).cmp(&std::cmp::Reverse(b.score)))
+                .then_with(|| a.to.cmp(&b.to))
+                .then_with(|| a.href.cmp(&b.href))
+        });
+        if let Some(lim) = edge_limit {
+            edges.truncate(lim);
+        }
+
+        let summary = GraphJsonSummary {
+            total_catalog_nodes,
+            returned_nodes: nodes.len(),
+            returned_edges: edges.len(),
+            category_counts,
+        };
+        Ok(GraphApiResponse {
+            mode: "catalog".to_string(),
+            level: active_level,
+            category_filter,
+            summary,
+            active_node: None,
+            nodes,
+            edges,
+            trails: Vec::new(),
+            path: None,
+        })
+    }
+
+    fn collect_all_catalog_node_ids(&self) -> Vec<String> {
+        let mut ids = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut push_id = |id: String| {
+            if seen.insert(id.clone()) {
+                ids.push(id);
+            }
+        };
+        for w in WORKSPACES {
+            push_id(format!("workbench:{}", w.slug));
+        }
+        for t in TOPIC_DEFS {
+            push_id(format!("topic:{}", t.slug));
+        }
+        for m in self.collect_known_methods() {
+            push_id(format!("method:{m}"));
+        }
+        for (_, n, _) in self.collect_graph_records() {
+            push_id(format!("record:{n}"));
+        }
+        for g in RESEARCH_GUIDES {
+            push_id(format!("guide:{}", g.slug));
+        }
+        for m in MISSIONS {
+            push_id(format!("mission:{}", m.id));
+        }
+        for tr in TRACKS {
+            push_id(format!("track:{}", tr.slug));
+        }
+        ids
+    }
+
+    fn build_graph_json_node(&self, node: &ResolvedGraphNode, active_level: &str) -> GraphJsonNode {
+        let id = node.id();
+        let meta = node.meta(self);
+        let category = graph_category_from_id(&id).to_string();
+        let page_rel = graph_page_href(&meta.page_href, active_level);
+        GraphJsonNode {
+            id: id.clone(),
+            category,
+            kind: node.kind_label().to_string(),
+            title: meta.title,
+            summary: meta.summary,
+            page_path: format!("/factordb/{page_rel}"),
+            graph_path: format!("/factordb/graph?node={id}&level={active_level}"),
+            facts: meta.facts,
+        }
+    }
+
     fn collect_known_methods(&self) -> Vec<String> {
         let mut set: std::collections::BTreeSet<String> = [
             "trial",
@@ -11684,6 +12093,46 @@ fn graph_node_id_from_href(href: &str) -> Option<String> {
     None
 }
 
+fn graph_category_from_id(id: &str) -> &str {
+    id.split_once(':').map(|(k, _)| k).unwrap_or("node")
+}
+
+fn graph_category_rank(category: &str) -> usize {
+    match category {
+        "workbench" => 0,
+        "topic" => 1,
+        "method" => 2,
+        "record" => 3,
+        "guide" => 4,
+        "mission" => 5,
+        "track" => 6,
+        _ => 7,
+    }
+}
+
+fn normalize_graph_category_filter(raw: Option<&str>) -> Result<Option<String>, MathError> {
+    let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let normalized = match trimmed.to_ascii_lowercase().as_str() {
+        "all" => return Ok(None),
+        "workbench" | "workbenches" | "workspace" | "workspaces" => "workbench",
+        "topic" | "topics" => "topic",
+        "method" | "methods" => "method",
+        "record" | "records" => "record",
+        "guide" | "guides" => "guide",
+        "mission" | "missions" => "mission",
+        "track" | "tracks" => "track",
+        _ => {
+            return Err(MathError(
+                StatusCode::BAD_REQUEST,
+                "Unknown graph category; expected workbench, topic, method, record, guide, mission, track, or all",
+            ));
+        }
+    };
+    Ok(Some(normalized.to_string()))
+}
+
 fn graph_kind_from_node_id(id: &str) -> &'static str {
     match id.split_once(':').map(|(k, _)| k) {
         Some("workbench") => "Workbench",
@@ -12901,6 +13350,106 @@ mod tests {
         assert_eq!(
             store
                 .render_graph_path_html(None, Some("topic:missing"), None)
+                .err()
+                .unwrap()
+                .0,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[test]
+    fn research_graph_json_api_supports_catalog_filters_node_and_path_modes() {
+        let store = FactorDbStore::new(None, 100);
+
+        // Catalog mode: deterministic ordering and 7 category counts
+        let catalog_a = store
+            .graph_json(None, None, None, None, Some("intermediate"), None)
+            .unwrap();
+        let catalog_b = store
+            .graph_json(None, None, None, None, Some("intermediate"), None)
+            .unwrap();
+        assert_eq!(catalog_a.mode, "catalog");
+        assert_eq!(catalog_a.level, "intermediate");
+        assert_eq!(catalog_a.summary.category_counts.len(), 7);
+        assert!(catalog_a.summary.returned_nodes > 40);
+        assert!(!catalog_a.edges.is_empty());
+        assert_eq!(
+            serde_json::to_value(&catalog_a).unwrap(),
+            serde_json::to_value(&catalog_b).unwrap()
+        );
+
+        // Category filtering in catalog mode + limit
+        let topics_only = store
+            .graph_json(None, None, None, Some("topics"), Some("advanced"), Some(5))
+            .unwrap();
+        assert_eq!(topics_only.category_filter.as_deref(), Some("topic"));
+        assert_eq!(topics_only.level, "advanced");
+        assert!(!topics_only.nodes.is_empty());
+        assert!(topics_only.nodes.iter().all(|n| n.category == "topic"));
+        assert!(topics_only.edges.len() <= 5);
+
+        // Node neighborhood mode + category filter + trails
+        let node_resp = store
+            .graph_json(
+                Some("workbench:gnfs"),
+                None,
+                None,
+                Some("topic"),
+                Some("advanced"),
+                Some(4),
+            )
+            .unwrap();
+        assert_eq!(node_resp.mode, "node");
+        assert_eq!(
+            node_resp.active_node.as_ref().map(|n| n.id.as_str()),
+            Some("workbench:gnfs")
+        );
+        assert!(node_resp.edges.len() <= 4);
+        assert!(node_resp
+            .edges
+            .iter()
+            .all(|e| e.to.as_deref().is_some_and(|t| t.starts_with("topic:"))));
+        assert!(!node_resp.trails.is_empty());
+
+        // Path mode
+        let path_resp = store
+            .graph_json(
+                None,
+                Some("record:F6"),
+                Some("topic:ecm"),
+                None,
+                Some("beginner"),
+                None,
+            )
+            .unwrap();
+        assert_eq!(path_resp.mode, "path");
+        assert_eq!(path_resp.level, "beginner");
+        let path = path_resp.path.expect("path summary should be populated");
+        assert!(path.found);
+        assert!(path.hop_count >= 1);
+        assert!(path.total_score > 0);
+        assert_eq!(path.hops.len(), path.hop_count);
+
+        // Validation errors: unknown category -> 400, partial path -> 400, unknown node -> 404
+        assert_eq!(
+            store
+                .graph_json(None, None, None, Some("bogus"), None, None)
+                .err()
+                .unwrap()
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            store
+                .graph_json(None, Some("workbench:gnfs"), None, None, None, None)
+                .err()
+                .unwrap()
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            store
+                .graph_json(Some("unknown:xyz"), None, None, None, None, None)
                 .err()
                 .unwrap()
                 .0,
