@@ -6623,7 +6623,7 @@ impl FactorDbStore {
   <section class="panel">
     <h2>1. Node Explorer</h2>
     <p class="muted" style="margin-top:0;">Select any graph node and difficulty level to inspect its neighborhood, relationship scores, and suggested research trails:</p>
-    <form class="wizard-form" method="get" action="graph" style="display:grid;grid-template-columns:minmax(220px,2fr) minmax(150px,1fr) auto;gap:0.75rem;align-items:end;">
+    <form class="wizard-form graph-explorer-form" method="get" action="graph">
       <label>
         <span class="label">Graph Node</span>
         <select name="node">{node_options}</select>
@@ -9524,6 +9524,7 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
 .graph-trail-step { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr) auto; align-items: start; gap: 0.6rem; padding: 0.55rem 0; border-top: 1px solid var(--border); }
 .graph-step-num { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 .graph-trail-head { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.graph-explorer-form { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) auto; gap: 0.75rem; align-items: end; }
 .graph-path-form { display: grid; grid-template-columns: minmax(190px, 1.4fr) minmax(190px, 1.4fr) minmax(140px, 1fr) auto; gap: 0.75rem; align-items: end; }
 .graph-path-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
 .graph-path-summary { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
@@ -9531,8 +9532,8 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
 .graph-path-node { padding: 0.75rem 0; border-top: 1px solid var(--border); }
 .graph-path-node-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .graph-path-edge { margin: 0 0 0 0.85rem; padding: 0.45rem 0 0.65rem 1rem; border-left: 2px solid var(--border); }
-.graph-svg-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 0.5rem; }
-.graph-svg { width: 100%; height: auto; display: block; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+.graph-svg-wrap { box-sizing: border-box; width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); padding: 0.5rem; }
+.graph-svg { width: 100%; min-width: 560px; height: auto; display: block; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
 .graph-svg-node { fill: var(--panel); stroke: var(--border); stroke-width: 1.5; transition: stroke 0.15s ease; }
 .graph-svg-node-center { fill: var(--panel); stroke: var(--accent); stroke-width: 2.5; }
 .graph-svg-node-highlight { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
@@ -9544,7 +9545,7 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
 .graph-svg-score-text { fill: var(--accent); font-size: 10.5px; font-weight: 600; }
 .graph-svg-path-edge { stroke: var(--accent); stroke-width: 2.5; }
 @media (max-width: 780px) {
-  .graph-path-form { grid-template-columns: minmax(0, 1fr); }
+  .graph-explorer-form, .graph-path-form { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .graph-trail-step { grid-template-columns: 1.65rem minmax(0, 1fr); }
@@ -12403,10 +12404,23 @@ fn render_graph_path_svg(
         let dx = x2 - x1;
         let dy = y2 - y1;
         let dist = (dx * dx + dy * dy).sqrt().max(1.0);
-        let sx = x1 + (dx / dist) * 40.0;
-        let sy = y1 + (dy / dist) * 18.0;
-        let ex = x2 - (dx / dist) * 44.0;
-        let ey = y2 - (dy / dist) * 20.0;
+        let ux = dx / dist;
+        let uy = dy / dist;
+        let tx = if ux.abs() > 1e-6 {
+            78.0 / ux.abs()
+        } else {
+            f64::INFINITY
+        };
+        let ty = if uy.abs() > 1e-6 {
+            26.0 / uy.abs()
+        } else {
+            f64::INFINITY
+        };
+        let t_border = tx.min(ty);
+        let sx = x1 + ux * t_border;
+        let sy = y1 + uy * t_border;
+        let ex = x2 - ux * (t_border + 6.0);
+        let ey = y2 - uy * (t_border + 6.0);
         let mx = (sx + ex) / 2.0;
         let my = (sy + ey) / 2.0;
 
@@ -12467,8 +12481,8 @@ fn render_graph_path_svg(
 <title id=\"path-svg-title\">{}</title>\
 <desc id=\"path-svg-desc\">{}</desc>\
 <defs><marker id=\"graph-path-arrow\" viewBox=\"0 0 10 10\" refX=\"8\" refY=\"5\" markerWidth=\"6\" markerHeight=\"6\" orient=\"auto-start-reverse\"><path d=\"M 0 1 L 10 5 L 0 9 z\" fill=\"var(--accent)\" /></marker></defs>\
-{edges_svg}\
 {nodes_svg}\
+{edges_svg}\
 </svg>",
         html_escape(&svg_title),
         html_escape(&svg_desc),
