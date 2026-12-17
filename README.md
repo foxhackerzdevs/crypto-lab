@@ -72,7 +72,7 @@ JSON requests must use `Content-Type: application/json`. All `/v1/math/*` endpoi
 | GET | `/v1/factordb/dashboard` | Public | Global FactorDB analytics & records |
 | POST | `/v1/factordb/submit` | Basic Auth at Nginx | Submit known factor(s) of `n` |
 | POST | `/v1/factordb/improve` | Basic Auth at Nginx | Run server-side factoring method (`auto`, `ecm`, `pm1`, `qs`, `squfof`) and persist |
-| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/graph`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/workbench/:slug`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
+| GET | `/factordb` (+ `/learn`, `/timeline`, `/compare`, `/missions`, `/paths`, `/map`, `/graph`, `/graph/path`, `/tracks`, `/explore/which-algorithm`, `/explore/recommend`, `/explore/journey`, `/guides`, `/topics`, `/collections`, `/workspaces`, `/workbench/:slug`, `/highlights`, `/dashboard`) | Public | Zero-JS server-rendered FactorDB explorer & learning platform |
 
 The public equivalents use the `/crypto-api/` prefix, for example `https://abhrankan.duckdns.org/crypto-api/v1/math/sqrtmod?a=10&p=13`.
 
@@ -201,6 +201,7 @@ Response:
     "GET /factordb/paths",
     "GET /factordb/map",
     "GET /factordb/graph",
+    "GET /factordb/graph/path",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -1004,6 +1005,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
   - `/factordb/paths` — Curated Exploration Paths (`Cryptography`, `Factorization`, `Prime Discovery`, `Fermat & Cunningham`)
   - `/factordb/map` — Central Knowledge Map across collections, topics, methods, records, and learning journeys
   - `/factordb/graph` (`?node=...&level=...`) — Zero-JS Research Graph Navigator across workbenches, topics, methods, records, guides, missions, and tracks with explainable connection scores and suggested research trails
+  - `/factordb/graph/path` (`?from=...&to=...&level=...`) — Zero-JS Research Graph Path Finder computing shortest highest-weighted routes between any two graph nodes with hop-by-hop score explanations
 
 ### Release Verification
 
@@ -1038,6 +1040,7 @@ The release suite currently contains 80 Rust tests, including Research Graph Nav
 - `/crypto-api/factordb/explore/journey?interest=primes&depth=quick`
 - `/crypto-api/factordb/map?level=advanced`
 - `/crypto-api/factordb/graph?node=workbench:gnfs&level=advanced`
+- `/crypto-api/factordb/graph/path?from=record:F6&to=topic:ecm&level=intermediate`
 
 ### Snapshot Persistence
 

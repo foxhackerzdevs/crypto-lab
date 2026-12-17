@@ -6226,6 +6226,7 @@ impl FactorDbStore {
     </div>
     <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
       <a class="pill" href="graph?level={active_level}">Graph Navigator</a>
+      <a class="pill" href="graph/path?level={active_level}">Path Finder</a>
       <a class="pill" href="paths">Paths</a>
       <a class="pill" href="missions">Missions</a>
       <a class="pill" href="workspaces">Workspaces</a>
@@ -6356,73 +6357,8 @@ impl FactorDbStore {
 
         let catalog_records = self.collect_graph_records();
         let catalog_methods = self.collect_known_methods();
-
-        let render_option = |value: &str, label: &str| {
-            let sel = if value == active_id { " selected" } else { "" };
-            format!(
-                "<option value=\"{}\"{}>{}</option>",
-                html_escape(value),
-                sel,
-                html_escape(label)
-            )
-        };
-
-        let workbench_opts: String = WORKSPACES
-            .iter()
-            .map(|w| {
-                render_option(
-                    &format!("workbench:{}", w.slug),
-                    &format!("{} ({})", w.title, w.code),
-                )
-            })
-            .collect();
-        let topic_opts: String = TOPIC_DEFS
-            .iter()
-            .map(|t| render_option(&format!("topic:{}", t.slug), t.title))
-            .collect();
-        let method_opts: String = catalog_methods
-            .iter()
-            .map(|m| render_option(&format!("method:{m}"), m))
-            .collect();
-        let record_opts: String = catalog_records
-            .iter()
-            .map(|(lbl, n, _)| {
-                let value = format!("record:{n}");
-                let display = if lbl == n {
-                    format!("{n} ({}d)", n.len())
-                } else {
-                    format!("{lbl} ({}d)", n.len())
-                };
-                render_option(&value, &display)
-            })
-            .collect();
-        let guide_opts: String = RESEARCH_GUIDES
-            .iter()
-            .map(|g| render_option(&format!("guide:{}", g.slug), g.title))
-            .collect();
-        let mission_opts: String = MISSIONS
-            .iter()
-            .map(|m| render_option(&format!("mission:{}", m.id), &mission_short_label(m)))
-            .collect();
-        let track_opts: String = TRACKS
-            .iter()
-            .map(|tr| render_option(&format!("track:{}", tr.slug), tr.title))
-            .collect();
-
-        let level_opt = |value: &str, label: &str| {
-            let sel = if value == active_level {
-                " selected"
-            } else {
-                ""
-            };
-            format!("<option value=\"{value}\"{sel}>{label}</option>")
-        };
-        let level_options = format!(
-            "{}{}{}",
-            level_opt("beginner", "Beginner"),
-            level_opt("intermediate", "Intermediate"),
-            level_opt("advanced", "Advanced"),
-        );
+        let node_options = self.render_graph_node_select_options(&active_id);
+        let level_options = render_level_select_options(active_level);
 
         let browse_pills = |items: Vec<(String, String)>| -> String {
             items
@@ -6584,6 +6520,7 @@ impl FactorDbStore {
       <p class="muted">Zero-JS graph explorer across FactorDB workbenches, topics, methods, records, guides, missions, and tracks with explainable relationship scores.</p>
     </div>
     <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="graph/path?from={active_id_esc}&amp;level={active_level}">Path Finder</a>
       <a class="pill" href="map?level={active_level}">Knowledge Map</a>
       <a class="pill" href="workspaces?level={active_level}">Workspaces</a>
       <a class="pill" href="tracks?level={active_level}">Tracks</a>
@@ -6600,15 +6537,7 @@ impl FactorDbStore {
     <form class="wizard-form" method="get" action="graph" style="display:grid;grid-template-columns:minmax(220px,2fr) minmax(150px,1fr) auto;gap:0.75rem;align-items:end;">
       <label>
         <span class="label">Graph Node</span>
-        <select name="node">
-          <optgroup label="Research Workbenches">{workbench_opts}</optgroup>
-          <optgroup label="Topics">{topic_opts}</optgroup>
-          <optgroup label="Factoring Methods">{method_opts}</optgroup>
-          <optgroup label="Benchmark Records">{record_opts}</optgroup>
-          <optgroup label="Research Guides">{guide_opts}</optgroup>
-          <optgroup label="Research Missions">{mission_opts}</optgroup>
-          <optgroup label="Learning Tracks">{track_opts}</optgroup>
-        </select>
+        <select name="node">{node_options}</select>
       </label>
       <label>
         <span class="label">Difficulty Level</span>
@@ -6617,13 +6546,13 @@ impl FactorDbStore {
       <button type="submit">Inspect Node</button>
     </form>
     <div class="graph-browse-grid" aria-label="Quick node browser">
-      <div><strong>Workbenches:</strong> {workbench_pills}</div>
-      <div><strong>Topics:</strong> {topic_pills}</div>
-      <div><strong>Methods:</strong> {method_pills}</div>
-      <div><strong>Records:</strong> {record_pills}</div>
-      <div><strong>Guides:</strong> {guide_pills}</div>
-      <div><strong>Missions:</strong> {mission_pills}</div>
-      <div><strong>Tracks:</strong> {track_pills}</div>
+      <div class="graph-browse-row"><strong>Workbenches:</strong> {workbench_pills}</div>
+      <div class="graph-browse-row"><strong>Topics:</strong> {topic_pills}</div>
+      <div class="graph-browse-row"><strong>Methods:</strong> {method_pills}</div>
+      <div class="graph-browse-row"><strong>Records:</strong> {record_pills}</div>
+      <div class="graph-browse-row"><strong>Guides:</strong> {guide_pills}</div>
+      <div class="graph-browse-row"><strong>Missions:</strong> {mission_pills}</div>
+      <div class="graph-browse-row"><strong>Tracks:</strong> {track_pills}</div>
     </div>
   </section>
 
@@ -6640,6 +6569,7 @@ impl FactorDbStore {
       </div>
       <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
         <a class="pill" href="{node_page_href}">Open {kind_label} page &rarr;</a>
+        <a class="pill" href="graph/path?from={active_id_esc}&amp;level={active_level}">Find Path from Here &rarr;</a>
         <a class="pill" href="graph?node=workbench:rsa&amp;level={active_level}">Reset to RSA Hub</a>
       </div>
     </div>
@@ -6661,6 +6591,7 @@ impl FactorDbStore {
 </html>"##,
             active_level = html_escape(active_level),
             active_level_label = html_escape(active_level_label),
+            active_id_esc = html_escape(&active_id),
             kind_label = html_escape(active_node.kind_label()),
             node_title = html_escape(&active_meta.title),
             node_summary = html_escape(&active_meta.summary),
@@ -6668,6 +6599,433 @@ impl FactorDbStore {
             conn_count = connections.len().min(12),
             level_fit_weight = WEIGHT_LEVEL_FIT,
         ))
+    }
+
+    pub fn render_graph_path_html(
+        &self,
+        from: Option<&str>,
+        to: Option<&str>,
+        level: Option<&str>,
+    ) -> Result<String, MathError> {
+        let active_level = normalize_track_level(level.unwrap_or("intermediate"));
+        let active_level_label = track_level_label(active_level);
+
+        let raw_from = from
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("record:18446744073709551617");
+        let raw_to = to
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("topic:ecm");
+
+        let start_node = self.resolve_graph_node(Some(raw_from))?;
+        let target_node = self.resolve_graph_node(Some(raw_to))?;
+        let start_id = start_node.id();
+        let target_id = target_node.id();
+        let start_meta = start_node.meta(self);
+        let target_meta = target_node.meta(self);
+
+        let from_options = self.render_graph_node_select_options(&start_id);
+        let to_options = self.render_graph_node_select_options(&target_id);
+        let level_options = render_level_select_options(active_level);
+
+        let solution = self.find_best_graph_path(&start_node, &target_node, active_level)?;
+
+        let preset_pairs = [
+            (
+                "F6 -> ECM",
+                "record:18446744073709551617",
+                "topic:ecm",
+            ),
+            (
+                "Foundations Track -> RSA-155",
+                "track:foundations",
+                "record:10941738641570527421809707322040357612003732945449205990913842131476349984288934784717997257891267332497625752899781833797076537244027146743531593354333897",
+            ),
+            (
+                "Pollard p - 1 -> Cunningham Workbench",
+                "method:pm1",
+                "workbench:cunningham",
+            ),
+            (
+                "M127 -> RSA Challenge",
+                "record:170141183460469231731687303715884105727",
+                "workbench:rsa",
+            ),
+        ];
+        let preset_pills: String = preset_pairs
+            .into_iter()
+            .map(|(label, pf, pt)| {
+                let active = pf == start_id && pt == target_id;
+                let cls = if active {
+                    "pill graph-pill-active"
+                } else {
+                    "pill"
+                };
+                format!(
+                    "<a class=\"{cls}\" href=\"path?from={}&amp;to={}&amp;level={}\">{}</a>",
+                    html_escape(pf),
+                    html_escape(pt),
+                    html_escape(active_level),
+                    html_escape(label),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let start_page_href =
+            graph_page_href_with_prefix(&start_meta.page_href, active_level, "../");
+        let target_page_href =
+            graph_page_href_with_prefix(&target_meta.page_href, active_level, "../");
+
+        let route_section = match solution {
+            Some(sol) if sol.hops.is_empty() => {
+                format!(
+                    "<section class=\"panel\" id=\"path-result\">\
+<h2>2. Route Summary (0 hops)</h2>\
+<p class=\"muted\">Start and target resolve to the same graph node: <strong>{}</strong>.</p>\
+<div class=\"graph-path-summary\">\
+<span class=\"badge\">{}</span>\
+<a href=\"{}\"><strong>{}</strong></a>\
+<span class=\"badge\">0 hops</span>\
+<span class=\"badge\">Difficulty: {}</span>\
+<a class=\"pill\" href=\"../graph?node={}&amp;level={}\">Inspect in Graph &rarr;</a>\
+</div>\
+</section>",
+                    html_escape(&start_meta.title),
+                    html_escape(start_node.kind_label()),
+                    html_escape(&start_page_href),
+                    html_escape(&start_meta.title),
+                    html_escape(active_level_label),
+                    html_escape(&start_id),
+                    html_escape(active_level),
+                )
+            }
+            Some(sol) => {
+                let hop_count = sol.hops.len();
+                let mut steps_html = String::new();
+                steps_html.push_str(&format!(
+                    "<li class=\"graph-path-node\">\
+<div class=\"graph-path-node-head\">\
+<span class=\"graph-step-num\">1</span>\
+<span class=\"badge\">{}</span>\
+<a href=\"{}\"><strong>{}</strong></a>\
+<a class=\"pill\" href=\"../graph?node={}&amp;level={}\">Inspect in Graph &rarr;</a>\
+</div>\
+<p class=\"muted graph-reason\" data-slop-allow=\"oversized-number\">{}</p>\
+</li>",
+                    html_escape(start_node.kind_label()),
+                    html_escape(&start_page_href),
+                    html_escape(&start_meta.title),
+                    html_escape(&start_id),
+                    html_escape(active_level),
+                    html_escape(&start_meta.summary),
+                ));
+
+                for (idx, hop) in sol.hops.iter().enumerate() {
+                    let next_page_href =
+                        graph_page_href_with_prefix(&hop.to_href, active_level, "../");
+                    steps_html.push_str(&format!(
+                        "<li class=\"graph-path-edge\">\
+<span class=\"badge\">Hop {}: Score {} pts</span>\
+<p class=\"muted graph-reason\" data-slop-allow=\"oversized-number\"><strong>Why?</strong> {}</p>\
+</li>\
+<li class=\"graph-path-node\">\
+<div class=\"graph-path-node-head\">\
+<span class=\"graph-step-num\">{}</span>\
+<span class=\"badge\">{}</span>\
+<a href=\"{}\"><strong>{}</strong></a>\
+<a class=\"pill\" href=\"../graph?node={}&amp;level={}\">Inspect in Graph &rarr;</a>\
+</div>\
+</li>",
+                        idx + 1,
+                        hop.score,
+                        html_escape(&hop.reason),
+                        idx + 2,
+                        html_escape(hop.to_kind),
+                        html_escape(&next_page_href),
+                        html_escape(&hop.to_label),
+                        html_escape(&hop.to_id),
+                        html_escape(active_level),
+                    ));
+                }
+
+                format!(
+                    "<section class=\"panel\" id=\"path-result\">\
+<div class=\"graph-path-header\">\
+<div>\
+<h2>2. Route Summary ({hop_count} {hop_word})</h2>\
+<p class=\"muted\" style=\"margin:0;\" data-slop-allow=\"oversized-number\">Shortest highest-weighted path from <strong>{}</strong> to <strong>{}</strong>.</p>\
+</div>\
+<div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">\
+<span class=\"badge\">{hop_count} {hop_word}</span>\
+<span class=\"badge\">Total score: {} pts</span>\
+<span class=\"badge\">Difficulty: {}</span>\
+</div>\
+</div>\
+<ol class=\"graph-path-steps\">{steps_html}</ol>\
+</section>",
+                    html_escape(&start_meta.title),
+                    html_escape(&target_meta.title),
+                    sol.total_score,
+                    html_escape(active_level_label),
+                    hop_word = if hop_count == 1 { "hop" } else { "hops" },
+                )
+            }
+            None => {
+                format!(
+                    "<section class=\"panel\" id=\"path-result\">\
+<h2>2. No Direct Route Found (within 6 hops)</h2>\
+<p class=\"muted\" data-slop-allow=\"oversized-number\">No connected path was found from <strong>{}</strong> to <strong>{}</strong> within 6 graph hops.</p>\
+<div style=\"display:flex;gap:0.45rem;flex-wrap:wrap;\">\
+<a class=\"pill\" href=\"../graph?node={}&amp;level={}\">Inspect {} in Graph &rarr;</a>\
+<a class=\"pill\" href=\"../graph?node={}&amp;level={}\">Inspect {} in Graph &rarr;</a>\
+<a class=\"pill\" href=\"path?level={}\">Reset to F6 &rarr; ECM</a>\
+</div>\
+</section>",
+                    html_escape(&start_meta.title),
+                    html_escape(&target_meta.title),
+                    html_escape(&start_id),
+                    html_escape(active_level),
+                    html_escape(&start_meta.title),
+                    html_escape(&target_id),
+                    html_escape(active_level),
+                    html_escape(&target_meta.title),
+                    html_escape(active_level),
+                )
+            }
+        };
+
+        Ok(format!(
+            r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research Graph Path Finder — FactorDB</title>
+<style>{FACTORDB_CSS}</style>
+{FACTORDB_BASE_POLISH_HTML}
+</head>
+<body>
+<main class="wrap">
+  <header class="top workspace-header">
+    <div>
+      <a class="muted" href="../graph?node={start_id_esc}&amp;level={active_level}">&larr; Graph Navigator</a>
+      <h1>Research Graph Path Finder</h1>
+      <p class="muted">Zero-JS shortest and highest-weighted path solver connecting any two FactorDB concepts, methods, records, guides, missions, tracks, or workbenches.</p>
+    </div>
+    <nav class="workspace-header-links" aria-label="Related FactorDB pages">
+      <a class="pill" href="../graph?node={start_id_esc}&amp;level={active_level}">Graph Navigator</a>
+      <a class="pill" href="../map?level={active_level}">Knowledge Map</a>
+      <a class="pill" href="../workspaces?level={active_level}">Workspaces</a>
+      <a class="pill" href="../tracks?level={active_level}">Tracks</a>
+      <a class="pill" href="../explore/recommend?level={active_level}">Recommend</a>
+      <a class="pill" href="../explore/journey?difficulty={active_level}">Journeys</a>
+    </nav>
+  </header>
+
+  <section class="panel">
+    <h2>1. Choose Endpoints</h2>
+    <p class="muted" style="margin-top:0;">Pick any start node, target node, and difficulty level to trace the weighted path connecting them:</p>
+    <form class="wizard-form graph-path-form" method="get" action="path">
+      <label>
+        <span class="label">From Node</span>
+        <select name="from">{from_options}</select>
+      </label>
+      <label>
+        <span class="label">To Node</span>
+        <select name="to">{to_options}</select>
+      </label>
+      <label>
+        <span class="label">Difficulty Level</span>
+        <select name="level">{level_options}</select>
+      </label>
+      <button type="submit">Find Path</button>
+    </form>
+    <div class="graph-browse-grid" aria-label="Example graph routes">
+      <div class="graph-browse-row"><strong>Example paths:</strong> {preset_pills}</div>
+      <div class="graph-browse-row"><strong>Endpoints:</strong> <a class="pill" href="{start_page_href}">From: {start_title}</a> <a class="pill" href="{target_page_href}">To: {target_title}</a> <a class="pill" href="path?from={target_id_esc}&amp;to={start_id_esc}&amp;level={active_level}">Swap endpoints</a></div>
+    </div>
+  </section>
+
+  {route_section}
+</main>
+</body>
+</html>"##,
+            active_level = html_escape(active_level),
+            start_id_esc = html_escape(&start_id),
+            target_id_esc = html_escape(&target_id),
+            start_title = html_escape(&start_meta.title),
+            target_title = html_escape(&target_meta.title),
+            start_page_href = html_escape(&start_page_href),
+            target_page_href = html_escape(&target_page_href),
+        ))
+    }
+
+    fn render_graph_node_select_options(&self, selected_id: &str) -> String {
+        let catalog_records = self.collect_graph_records();
+        let catalog_methods = self.collect_known_methods();
+
+        let render_option = |value: &str, label: &str| {
+            let sel = if value == selected_id {
+                " selected"
+            } else {
+                ""
+            };
+            format!(
+                "<option value=\"{}\"{}>{}</option>",
+                html_escape(value),
+                sel,
+                html_escape(label)
+            )
+        };
+
+        let workbench_opts: String = WORKSPACES
+            .iter()
+            .map(|w| {
+                render_option(
+                    &format!("workbench:{}", w.slug),
+                    &format!("{} ({})", w.title, w.code),
+                )
+            })
+            .collect();
+        let topic_opts: String = TOPIC_DEFS
+            .iter()
+            .map(|t| render_option(&format!("topic:{}", t.slug), t.title))
+            .collect();
+        let method_opts: String = catalog_methods
+            .iter()
+            .map(|m| render_option(&format!("method:{m}"), m))
+            .collect();
+        let record_opts: String = catalog_records
+            .iter()
+            .map(|(lbl, n, _)| {
+                let value = format!("record:{n}");
+                let display = if lbl == n {
+                    format!("{n} ({}d)", n.len())
+                } else {
+                    format!("{lbl} ({}d)", n.len())
+                };
+                render_option(&value, &display)
+            })
+            .collect();
+        let guide_opts: String = RESEARCH_GUIDES
+            .iter()
+            .map(|g| render_option(&format!("guide:{}", g.slug), g.title))
+            .collect();
+        let mission_opts: String = MISSIONS
+            .iter()
+            .map(|m| render_option(&format!("mission:{}", m.id), &mission_short_label(m)))
+            .collect();
+        let track_opts: String = TRACKS
+            .iter()
+            .map(|tr| render_option(&format!("track:{}", tr.slug), tr.title))
+            .collect();
+
+        format!(
+            "<optgroup label=\"Research Workbenches\">{workbench_opts}</optgroup>\
+<optgroup label=\"Topics\">{topic_opts}</optgroup>\
+<optgroup label=\"Factoring Methods\">{method_opts}</optgroup>\
+<optgroup label=\"Benchmark Records\">{record_opts}</optgroup>\
+<optgroup label=\"Research Guides\">{guide_opts}</optgroup>\
+<optgroup label=\"Research Missions\">{mission_opts}</optgroup>\
+<optgroup label=\"Learning Tracks\">{track_opts}</optgroup>"
+        )
+    }
+
+    fn find_best_graph_path(
+        &self,
+        start: &ResolvedGraphNode,
+        target: &ResolvedGraphNode,
+        active_level: &str,
+    ) -> Result<Option<GraphPathSolution>, MathError> {
+        let start_id = start.id();
+        let target_id = target.id();
+        if start_id == target_id {
+            return Ok(Some(GraphPathSolution {
+                total_score: 0,
+                hops: Vec::new(),
+            }));
+        }
+
+        const MAX_HOPS: usize = 6;
+        let mut visited: std::collections::HashSet<String> =
+            std::collections::HashSet::from([start_id.clone()]);
+        let mut layer: std::collections::HashMap<String, (usize, Vec<GraphPathHop>)> =
+            std::collections::HashMap::from([(start_id, (0usize, Vec::new()))]);
+        let mut conn_cache: std::collections::HashMap<String, Vec<GraphConnection>> =
+            std::collections::HashMap::new();
+
+        for _depth in 0..MAX_HOPS {
+            let mut next_layer: std::collections::HashMap<String, (usize, Vec<GraphPathHop>)> =
+                std::collections::HashMap::new();
+
+            let mut ordered_frontier: Vec<(String, usize, Vec<GraphPathHop>)> = layer
+                .into_iter()
+                .map(|(id, (score, hops))| (id, score, hops))
+                .collect();
+            ordered_frontier.sort_by(|a, b| {
+                std::cmp::Reverse(a.1)
+                    .cmp(&std::cmp::Reverse(b.1))
+                    .then_with(|| a.0.cmp(&b.0))
+            });
+
+            for (curr_id, curr_score, curr_hops) in ordered_frontier {
+                let neighbors = if let Some(cached) = conn_cache.get(&curr_id) {
+                    cached.clone()
+                } else {
+                    let resolved = self.resolve_graph_node(Some(&curr_id))?;
+                    let conns = self.graph_connections_for_node(&resolved, active_level)?;
+                    conn_cache.insert(curr_id.clone(), conns.clone());
+                    conns
+                };
+
+                for conn in neighbors {
+                    let Some(next_id) = conn.target_node_id.clone() else {
+                        continue;
+                    };
+                    if visited.contains(&next_id) {
+                        continue;
+                    }
+                    let cand_score = curr_score.saturating_add(conn.score);
+                    let mut cand_hops = curr_hops.clone();
+                    cand_hops.push(GraphPathHop {
+                        to_id: next_id.clone(),
+                        to_kind: conn.kind,
+                        to_label: conn.label.clone(),
+                        to_href: conn.href.clone(),
+                        score: conn.score,
+                        reason: conn.reason.clone(),
+                    });
+
+                    let replace = match next_layer.get(&next_id) {
+                        None => true,
+                        Some((best_score, best_hops)) => {
+                            cand_score > *best_score
+                                || (cand_score == *best_score
+                                    && hop_tie_key(&cand_hops) < hop_tie_key(best_hops))
+                        }
+                    };
+                    if replace {
+                        next_layer.insert(next_id, (cand_score, cand_hops));
+                    }
+                }
+            }
+
+            if next_layer.is_empty() {
+                break;
+            }
+            if let Some((total_score, hops)) = next_layer.remove(&target_id) {
+                return Ok(Some(GraphPathSolution { total_score, hops }));
+            }
+            for id in next_layer.keys() {
+                visited.insert(id.clone());
+            }
+            layer = next_layer;
+        }
+
+        Ok(None)
     }
 
     fn collect_known_methods(&self) -> Vec<String> {
@@ -6960,6 +7318,38 @@ impl FactorDbStore {
                             reason,
                         },
                     );
+                }
+                for label in w.records {
+                    if let Some((_, n, _)) = workspace_record_by_label(label) {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: WEIGHT_SHARED_RECORD + WEIGHT_SHARED_COLLECTION,
+                                label: (*label).to_string(),
+                                href: n.to_string(),
+                                reason: format!(
+                                    "Workbench Benchmark Record (+{})",
+                                    WEIGHT_SHARED_RECORD + WEIGHT_SHARED_COLLECTION
+                                ),
+                            },
+                        );
+                    }
+                }
+                for tslug in w.topics {
+                    if let Some(t) = TOPIC_DEFS.iter().find(|cand| cand.slug == *tslug) {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: WEIGHT_SHARED_TOPIC + WEIGHT_SHARED_COLLECTION,
+                                label: topic_pill_label(t.slug, t.title),
+                                href: format!("topics/{}", t.slug),
+                                reason: format!(
+                                    "Workbench Core Topic (+{})",
+                                    WEIGHT_SHARED_TOPIC + WEIGHT_SHARED_COLLECTION
+                                ),
+                            },
+                        );
+                    }
                 }
             }
             ResolvedGraphNode::Topic(t) => {
@@ -7315,6 +7705,38 @@ impl FactorDbStore {
                                 reason: format!(
                                     "Track Workbench (+{})",
                                     WEIGHT_SHARED_GUIDE + WEIGHT_SHARED_TOPIC
+                                ),
+                            },
+                        );
+                    }
+                }
+                for tslug in tr.topics {
+                    if let Some(t) = TOPIC_DEFS.iter().find(|cand| cand.slug == *tslug) {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: WEIGHT_SHARED_TOPIC + WEIGHT_SAME_PATH,
+                                label: topic_pill_label(t.slug, t.title),
+                                href: format!("topics/{}", t.slug),
+                                reason: format!(
+                                    "Track Topic (+{})",
+                                    WEIGHT_SHARED_TOPIC + WEIGHT_SAME_PATH
+                                ),
+                            },
+                        );
+                    }
+                }
+                for label in tr.records {
+                    if let Some((_, n, _)) = workspace_record_by_label(label) {
+                        push_from_rec(
+                            &mut connections,
+                            GraphRec {
+                                score: WEIGHT_SHARED_RECORD + WEIGHT_SAME_PATH,
+                                label: (*label).to_string(),
+                                href: n.to_string(),
+                                reason: format!(
+                                    "Track Benchmark Record (+{})",
+                                    WEIGHT_SHARED_RECORD + WEIGHT_SAME_PATH
                                 ),
                             },
                         );
@@ -8631,7 +9053,8 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
   .workspace-header { display: block; }
   .workspace-header-links { margin-top: 0.75rem; }
 }
-.graph-browse-grid { display: grid; gap: 0.45rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); font-size: 0.86rem; }
+.graph-browse-grid { display: grid; gap: 0.65rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid var(--border); font-size: 0.86rem; }
+.graph-browse-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.45rem; }
 .graph-pill-active { border-color: var(--accent); background: rgba(88, 166, 255, 0.16); font-weight: 600; }
 .graph-connection-list { list-style: none; margin: 0; padding: 0; }
 .graph-connection-row { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
@@ -8645,6 +9068,16 @@ details.reveal .reveal-body { margin-top: 0.45rem; padding-top: 0.45rem; border-
 .graph-trail-step { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr) auto; align-items: start; gap: 0.6rem; padding: 0.55rem 0; border-top: 1px solid var(--border); }
 .graph-step-num { display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 .graph-trail-head { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.graph-path-form { display: grid; grid-template-columns: minmax(190px, 1.4fr) minmax(190px, 1.4fr) minmax(140px, 1fr) auto; gap: 0.75rem; align-items: end; }
+.graph-path-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+.graph-path-summary { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+.graph-path-steps { list-style: none; margin: 0; padding: 0; }
+.graph-path-node { padding: 0.75rem 0; border-top: 1px solid var(--border); }
+.graph-path-node-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.graph-path-edge { margin: 0 0 0 0.85rem; padding: 0.45rem 0 0.65rem 1rem; border-left: 2px solid var(--border); }
+@media (max-width: 780px) {
+  .graph-path-form { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 640px) {
   .graph-trail-step { grid-template-columns: 1.65rem minmax(0, 1fr); }
   .graph-trail-links { grid-column: 2; }
@@ -11084,7 +11517,49 @@ impl ResolvedGraphNode {
     }
 }
 
+#[derive(Clone)]
+struct GraphPathHop {
+    to_id: String,
+    to_kind: &'static str,
+    to_label: String,
+    to_href: String,
+    score: usize,
+    reason: String,
+}
+
+struct GraphPathSolution {
+    total_score: usize,
+    hops: Vec<GraphPathHop>,
+}
+
+fn hop_tie_key(hops: &[GraphPathHop]) -> Vec<(&str, &str)> {
+    hops.iter()
+        .map(|h| (h.to_label.as_str(), h.to_id.as_str()))
+        .collect()
+}
+
+fn render_level_select_options(active_level: &str) -> String {
+    let level_opt = |value: &str, label: &str| {
+        let sel = if value == active_level {
+            " selected"
+        } else {
+            ""
+        };
+        format!("<option value=\"{value}\"{sel}>{label}</option>")
+    };
+    format!(
+        "{}{}{}",
+        level_opt("beginner", "Beginner"),
+        level_opt("intermediate", "Intermediate"),
+        level_opt("advanced", "Advanced"),
+    )
+}
+
 fn graph_page_href(raw_href: &str, active_level: &str) -> String {
+    graph_page_href_with_prefix(raw_href, active_level, "")
+}
+
+fn graph_page_href_with_prefix(raw_href: &str, active_level: &str, prefix: &str) -> String {
     let trimmed = raw_href.trim();
     let stripped = trimmed
         .strip_prefix("/factordb/")
@@ -11112,6 +11587,7 @@ fn graph_page_href(raw_href: &str, active_level: &str) -> String {
         || path == "workspaces"
         || path == "tracks"
         || path == "graph"
+        || path == "graph/path"
         || path == "explore/recommend"
         || path == "explore/journey"
         || path.starts_with("workbench/")
@@ -11141,7 +11617,13 @@ fn graph_page_href(raw_href: &str, active_level: &str) -> String {
         }
     };
 
-    let mut out = path.to_string();
+    let mut out = if path.starts_with("../") {
+        format!("{prefix}{path}")
+    } else if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("{prefix}{path}")
+    };
     if let Some(q) = query {
         out.push('?');
         out.push_str(&q);
@@ -12332,6 +12814,97 @@ mod tests {
             focus_targets.len(),
             unique_focus.len(),
             "Trail 1 should not revisit nodes: {focus_targets:?}"
+        );
+        assert!(walk_a.contains("graph-browse-row"));
+        assert!(walk_a.contains("href=\"graph/path?from=workbench:gnfs&amp;level=advanced\""));
+        assert!(map_adv.contains("href=\"graph/path?level=advanced\">Path Finder</a>"));
+    }
+
+    #[test]
+    fn research_graph_path_finder_solves_and_explains_routes() {
+        let store = FactorDbStore::new(None, 100);
+
+        // Default route: F6 -> ECM
+        let default_html = store.render_graph_path_html(None, None, None).unwrap();
+        assert!(default_html.contains("Research Graph Path Finder"));
+        assert!(default_html.contains("2. Route Summary ("));
+        assert!(default_html.contains("F6"));
+        assert!(default_html.contains("ECM"));
+        assert!(default_html.contains("Total score:"));
+        assert!(default_html.contains("<strong>Why?</strong>"));
+        assert!(default_html.contains("href=\"../graph?node="));
+        assert!(!default_html.contains("<script"));
+
+        // Multi-hop track -> benchmark record path preserving advanced difficulty and ../ prefix
+        let track_to_rsa155 = store
+            .render_graph_path_html(
+                Some("track:foundations"),
+                Some("record:RSA-155"),
+                Some("advanced"),
+            )
+            .unwrap();
+        assert!(track_to_rsa155.contains("2. Route Summary ("));
+        assert!(track_to_rsa155.contains("Foundations Track (FND)"));
+        assert!(track_to_rsa155.contains("RSA-155"));
+        assert!(track_to_rsa155.contains("level=advanced"));
+        assert!(track_to_rsa155.contains("href=\"../tracks/foundations?level=advanced\""));
+
+        // Same start and target -> 0-hop clean summary
+        let same_node = store
+            .render_graph_path_html(
+                Some("workbench:rsa"),
+                Some("workbench:rsa"),
+                Some("beginner"),
+            )
+            .unwrap();
+        assert!(same_node.contains("2. Route Summary (0 hops)"));
+        assert!(same_node.contains("level=beginner"));
+
+        // Unstored record connects cleanly via level-fit recommendations
+        let unstored_to_wb = store
+            .render_graph_path_html(Some("8051"), Some("workbench:gnfs"), None)
+            .unwrap();
+        assert!(unstored_to_wb.contains("2. Route Summary ("));
+
+        // Sinkless catalog method with no incoming edges -> helpful empty state
+        let no_path = store
+            .render_graph_path_html(Some("workbench:gnfs"), Some("method:trial"), None)
+            .unwrap();
+        assert!(no_path.contains("2. No Direct Route Found (within 6 hops)"));
+
+        // Deterministic repeated renders
+        let a = store
+            .render_graph_path_html(
+                Some("method:pm1"),
+                Some("workbench:cunningham"),
+                Some("intermediate"),
+            )
+            .unwrap();
+        let b = store
+            .render_graph_path_html(
+                Some("method:pm1"),
+                Some("workbench:cunningham"),
+                Some("intermediate"),
+            )
+            .unwrap();
+        assert_eq!(a, b);
+
+        // Invalid explicit endpoints return 404 NOT_FOUND
+        assert_eq!(
+            store
+                .render_graph_path_html(Some("unknown:xyz"), None, None)
+                .err()
+                .unwrap()
+                .0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            store
+                .render_graph_path_html(None, Some("topic:missing"), None)
+                .err()
+                .unwrap()
+                .0,
+            StatusCode::NOT_FOUND
         );
     }
 

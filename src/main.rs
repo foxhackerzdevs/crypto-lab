@@ -131,6 +131,7 @@ const ENDPOINTS: &[&str] = &[
     "GET /factordb/paths",
     "GET /factordb/map",
     "GET /factordb/graph",
+    "GET /factordb/graph/path",
     "GET /factordb/method/:method",
     "GET /factordb/history/:n",
     "GET /factordb/:n",
@@ -2252,6 +2253,24 @@ async fn factordb_graph_page(Query(q): Query<GraphQuery>) -> Result<Html<String>
     Ok(Html(html))
 }
 
+#[derive(Deserialize)]
+struct GraphPathQuery {
+    from: Option<String>,
+    to: Option<String>,
+    level: Option<String>,
+}
+
+async fn factordb_graph_path_page(
+    Query(q): Query<GraphPathQuery>,
+) -> Result<Html<String>, ApiError> {
+    let html = factordb_store().render_graph_path_html(
+        q.from.as_deref(),
+        q.to.as_deref(),
+        q.level.as_deref(),
+    )?;
+    Ok(Html(html))
+}
+
 async fn factordb_compare_page() -> Html<String> {
     Html(factordb_store().render_compare_html())
 }
@@ -2459,6 +2478,7 @@ fn app() -> Router {
         .route("/factordb/paths", get(factordb_paths_page))
         .route("/factordb/map", get(factordb_map_page))
         .route("/factordb/graph", get(factordb_graph_page))
+        .route("/factordb/graph/path", get(factordb_graph_path_page))
         .route("/factordb/method/:method", get(factordb_method_page))
         .route("/factordb/history/:n", get(factordb_history_page))
         .route("/factordb/:n", get(factordb_record_page))
@@ -2583,6 +2603,11 @@ mod tests {
             .unwrap()
             .iter()
             .any(|endpoint| endpoint == "GET /factordb/graph"));
+        assert!(body["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|endpoint| endpoint == "GET /factordb/graph/path"));
     }
 
     #[tokio::test]
@@ -3958,6 +3983,9 @@ mod tests {
             "/factordb/graph?node=mission:mission-1&level=advanced",
             "/factordb/graph?node=track:rsa-gnfs&level=beginner",
             "/factordb/graph?node=record:F6&level=intermediate",
+            "/factordb/graph/path",
+            "/factordb/graph/path?from=track:foundations&to=record:RSA-155&level=advanced",
+            "/factordb/graph/path?from=method:pm1&to=workbench:cunningham&level=beginner",
             "/factordb/1000036000099?level=advanced",
             "/factordb/method/ecm",
             "/factordb/history/1000036000099",
@@ -3991,6 +4019,16 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(unknown_graph_node.status(), StatusCode::NOT_FOUND);
+
+        let unknown_graph_path = app()
+            .oneshot(
+                Request::get("/factordb/graph/path?from=unknown:xyz&to=topic:ecm")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(unknown_graph_path.status(), StatusCode::NOT_FOUND);
 
         let rnd_res = app()
             .oneshot(
