@@ -91,7 +91,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.30.0",
+  "version": "0.32.0",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
@@ -1011,7 +1011,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 ### Release Verification
 
-The current release is `0.30.0` and includes Phase 12.0 Research Graph Navigator alongside Cross-Workspace Research Network, Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
+The current release is `0.32.0` and includes Phase 12.2 Research Graph JSON API (`/v1/factordb/graph`) and Phase 12.1 Research Graph Path Finder (`/factordb/graph/path`) alongside Research Graph Navigator, Cross-Workspace Research Network, Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
 
 ```bash
 cargo fmt -- --check
@@ -1020,7 +1020,7 @@ cargo test
 cargo build --release
 ```
 
-The release suite currently contains 80 Rust tests, including Research Graph Navigator node/trail exploration, workspace and workbench rendering, cross-workbench scoring, adaptive tracks, personalized journeys, and difficulty-aware recommendations. Live public routes should respond successfully at:
+The release suite currently contains 82 Rust tests, including Research Graph JSON API (`catalog`, `node`, and `path` modes), Research Graph Path Finder, Research Graph Navigator node/trail exploration, workspace and workbench rendering, cross-workbench scoring, adaptive tracks, personalized journeys, and difficulty-aware recommendations. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
