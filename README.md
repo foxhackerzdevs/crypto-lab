@@ -90,7 +90,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
@@ -1007,7 +1007,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 ### Release Verification
 
-The current release is `0.29.0` and includes Phase 11.1 Cross-Workspace Research Network alongside Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
+The current release is `0.30.0` and includes Phase 12.0 Research Graph Navigator alongside Cross-Workspace Research Network, Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
 
 ```bash
 cargo fmt -- --check
@@ -1016,7 +1016,7 @@ cargo test
 cargo build --release
 ```
 
-The release suite currently contains 79 Rust tests, including workspace and workbench rendering, cross-workbench scoring, adaptive tracks, personalized journeys, and difficulty-aware recommendations. Live public routes should respond successfully at:
+The release suite currently contains 80 Rust tests, including Research Graph Navigator node/trail exploration, workspace and workbench rendering, cross-workbench scoring, adaptive tracks, personalized journeys, and difficulty-aware recommendations. Live public routes should respond successfully at:
 
 - `/crypto-api/factordb/workspaces`
 - `/crypto-api/factordb/workspaces/gnfs`
