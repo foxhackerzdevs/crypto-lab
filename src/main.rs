@@ -84,6 +84,8 @@ const ENDPOINTS: &[&str] = &[
     "POST /v1/math/perfect",
     "GET /v1/math/pm1",
     "POST /v1/math/pm1",
+    "GET /v1/math/pp1",
+    "POST /v1/math/pp1",
     "GET /v1/math/ecm",
     "POST /v1/math/ecm",
     "GET /v1/math/dixon",
@@ -596,6 +598,14 @@ struct Pm1Request {
     b2: Option<u64>,
     base: Option<i64>,
     a: Option<i64>,
+}
+
+#[derive(Deserialize, Clone, Default)]
+struct Pp1Request {
+    n: Option<i64>,
+    b1: Option<u64>,
+    p: Option<i64>,
+    seeds: Option<usize>,
 }
 
 #[derive(Deserialize, Clone, Default)]
@@ -1575,6 +1585,28 @@ async fn math_pm1_post(
     handle_pm1(req).await
 }
 
+async fn handle_pp1(req: Pp1Request) -> Result<Json<math::WilliamsPp1Result>, ApiError> {
+    let n = req.n.ok_or(ApiError(
+        StatusCode::BAD_REQUEST,
+        "n is required (integer to factor >= 2)",
+    ))?;
+    let (b1, p_seed, max_seeds) = (req.b1, req.p, req.seeds);
+    let res = run_cpu_bound(move || math::williams_p_plus_1(n, b1, p_seed, max_seeds)).await?;
+    Ok(Json(res))
+}
+
+async fn math_pp1_get(
+    Query(req): Query<Pp1Request>,
+) -> Result<Json<math::WilliamsPp1Result>, ApiError> {
+    handle_pp1(req).await
+}
+
+async fn math_pp1_post(
+    Json(req): Json<Pp1Request>,
+) -> Result<Json<math::WilliamsPp1Result>, ApiError> {
+    handle_pp1(req).await
+}
+
 async fn handle_ecm(req: EcmRequest) -> Result<Json<math::EcmResult>, ApiError> {
     let n = req.n.ok_or(ApiError(
         StatusCode::BAD_REQUEST,
@@ -2439,6 +2471,7 @@ fn app() -> Router {
             get(math_perfect_get).post(math_perfect_post),
         )
         .route("/v1/math/pm1", get(math_pm1_get).post(math_pm1_post))
+        .route("/v1/math/pp1", get(math_pp1_get).post(math_pp1_post))
         .route("/v1/math/ecm", get(math_ecm_get).post(math_ecm_post))
         .route("/v1/math/dixon", get(math_dixon_get).post(math_dixon_post))
         .route("/v1/math/qs", get(math_qs_get).post(math_qs_post))
@@ -3475,6 +3508,8 @@ mod tests {
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/perfect"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/pm1"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/pm1"));
+        assert!(endpoints.iter().any(|e| e == "GET /v1/math/pp1"));
+        assert!(endpoints.iter().any(|e| e == "POST /v1/math/pp1"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/ecm"));
         assert!(endpoints.iter().any(|e| e == "POST /v1/math/ecm"));
         assert!(endpoints.iter().any(|e| e == "GET /v1/math/dixon"));
@@ -4137,5 +4172,39 @@ mod tests {
         for t in tasks {
             t.await.unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn tests_pp1_get_and_post() {
+        let n = 10079i64 * 10007;
+        let (status, body) = json_response(
+            Request::get(format!("/v1/math/pp1?n={n}&b1=32&p=3&seeds=10"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["success"], true);
+        assert_eq!(body["factor"], 10007);
+        assert_eq!(body["cofactor"], 10079);
+
+        let (post_status, post_body) = json_response(
+            Request::post("/v1/math/pp1")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"n":91,"b1":20}"#))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(post_status, StatusCode::OK);
+        assert_eq!(post_body["success"], true);
+        assert_eq!(post_body["n"], 91);
+
+        let (bad_status, _) = json_response(
+            Request::get("/v1/math/pp1?n=91&p=2")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(bad_status, StatusCode::BAD_REQUEST);
     }
 }
