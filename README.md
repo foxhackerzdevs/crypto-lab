@@ -91,7 +91,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.34.1",
+  "version": "0.35.0",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
@@ -1015,7 +1015,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 ### Release Verification
 
-The current release is `0.34.1` (a stability release: discrete-log requests no longer stall the service or approach the memory limit) and includes Williams's $p+1$ factorization (`GET, POST /v1/math/pp1`) alongside Phase 12.3 Zero-JS SVG Research Graph Visualization, Phase 12.2 Research Graph JSON API (`/v1/factordb/graph`), Phase 12.1 Research Graph Path Finder (`/factordb/graph/path`), Research Graph Navigator, Cross-Workspace Research Network, Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
+The current release is `0.35.0` and adds Stage 2 (`b2`) large-prime continuation for Williams's $p+1$ factorization (`GET, POST /v1/math/pp1`), building on `v0.34.1` discrete-log concurrency serialization (`503` queue timeout) alongside Phase 12.3 Zero-JS SVG Research Graph Visualization, Phase 12.2 Research Graph JSON API (`/v1/factordb/graph`), Phase 12.1 Research Graph Path Finder (`/factordb/graph/path`), Research Graph Navigator, Cross-Workspace Research Network, Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
 
 ```bash
 cargo fmt -- --check
