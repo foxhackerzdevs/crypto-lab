@@ -684,6 +684,7 @@ pub struct WilliamsPp1Result {
     pub success: bool,
     pub stage: Option<u32>,
     pub b1: u64,
+    pub b2: u64,
     pub p_seed: i64,
     pub seeds_tested: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -721,10 +722,11 @@ fn lucas_v(k: u64, v: i128, n: i128) -> i128 {
     x
 }
 
-/// Factors n using Williams's p + 1 algorithm with a binary Lucas sequence ladder.
+/// Factors n using two-stage Williams's p + 1 algorithm with a binary Lucas sequence ladder.
 pub fn williams_p_plus_1(
     n: i64,
     b1_opt: Option<u64>,
+    b2_opt: Option<u64>,
     p_seed_opt: Option<i64>,
     max_seeds_opt: Option<usize>,
 ) -> Result<WilliamsPp1Result, MathError> {
@@ -737,6 +739,7 @@ pub fn williams_p_plus_1(
     }
 
     let b1 = b1_opt.unwrap_or(1000).clamp(2, 1_000_000);
+    let b2 = b2_opt.unwrap_or(b1.saturating_mul(10)).clamp(b1, 5_000_000);
     let p_seed = p_seed_opt.unwrap_or(3);
     if p_seed < 3 {
         return Err(MathError(
@@ -764,6 +767,7 @@ pub fn williams_p_plus_1(
             success: true,
             stage: Some(stage),
             b1,
+            b2,
             p_seed: cur_p,
             seeds_tested,
             p_plus_1,
@@ -794,6 +798,7 @@ pub fn williams_p_plus_1(
             success: false,
             stage: None,
             b1,
+            b2,
             p_seed,
             seeds_tested: 0,
             p_plus_1: None,
@@ -806,7 +811,25 @@ pub fn williams_p_plus_1(
     }
 
     let n128 = n as i128;
-    let primes = sieve_primes(b1 as usize);
+    let b2_usize = b2 as usize;
+    let mut is_prime_sieve = vec![true; b2_usize + 1];
+    is_prime_sieve[0] = false;
+    is_prime_sieve[1] = false;
+    let mut d = 2usize;
+    while d * d <= b2_usize {
+        if is_prime_sieve[d] {
+            let mut m = d * d;
+            while m <= b2_usize {
+                is_prime_sieve[m] = false;
+                m += d;
+            }
+        }
+        d += 1;
+    }
+    let primes_b1: Vec<u64> = (2..=b1 as usize)
+        .filter(|&i| is_prime_sieve[i])
+        .map(|i| i as u64)
+        .collect();
     let mut steps = 0usize;
     let mut last_p = p_seed;
 
@@ -832,9 +855,9 @@ pub fn williams_p_plus_1(
         }
 
         let mut v = (cur_p as i128).rem_euclid(n128);
-        for &q_usize in &primes {
+        let mut collapsed = false;
+        for &q in &primes_b1 {
             steps += 1;
-            let q = q_usize as u64;
             let mut pk = q;
             while pk.saturating_mul(q) <= b1 {
                 pk *= q;
@@ -852,7 +875,45 @@ pub fn williams_p_plus_1(
                 ));
             }
             if g == n {
+                collapsed = true;
                 break;
+            }
+        }
+
+        if !collapsed && b2 > b1 {
+            // Stage 2: walk odd integers in (b1, b2] via V_{k+2}(v) = V_k(v) * V_2(v) - V_{k-2}(v)
+            let k0 = if (b1 + 1) % 2 == 1 { b1 + 1 } else { b1 + 2 };
+            if k0 <= b2 {
+                let v2 = (v * v - 2).rem_euclid(n128);
+                let mut prev = lucas_v(k0 - 2, v, n128);
+                let mut curr = lucas_v(k0, v, n128);
+                let mut k = k0;
+                while k <= b2 {
+                    if is_prime_sieve[k as usize] {
+                        steps += 1;
+                        let g = egcd((curr - 2).rem_euclid(n128), n128).0 as i64;
+                        if g > 1 && g < n {
+                            return Ok(result_found(
+                                g,
+                                2,
+                                cur_p,
+                                seed_idx + 1,
+                                steps,
+                                format!(
+                                    "Factor found in Stage 2 at prime q = {} with P = {}",
+                                    k, cur_p
+                                ),
+                            ));
+                        }
+                        if g == n {
+                            break;
+                        }
+                    }
+                    let next = (curr * v2 - prev).rem_euclid(n128);
+                    prev = curr;
+                    curr = next;
+                    k += 2;
+                }
             }
         }
     }
@@ -864,6 +925,7 @@ pub fn williams_p_plus_1(
         success: false,
         stage: None,
         b1,
+        b2,
         p_seed: last_p,
         seeds_tested: max_seeds,
         p_plus_1: None,
@@ -871,8 +933,8 @@ pub fn williams_p_plus_1(
         p_plus_1_expression: None,
         steps,
         message: format!(
-            "No factor found within B1 = {} across {} Lucas parameter(s)",
-            b1, max_seeds
+            "No factor found within B1 = {}, B2 = {} across {} Lucas parameter(s)",
+            b1, b2, max_seeds
         ),
         elapsed_us: start.elapsed().as_micros(),
     })
@@ -4757,28 +4819,39 @@ mod tests {
 
         // p = 10079 has p + 1 = 10080 = 2^5 * 3^2 * 5 * 7 (32-powersmooth)
         let n = 10079i64 * 10007;
-        let res = williams_p_plus_1(n, Some(32), Some(3), Some(10)).unwrap();
+        let res = williams_p_plus_1(n, Some(32), None, Some(3), Some(10)).unwrap();
         assert!(res.success);
         assert_eq!(res.factor, Some(10007));
         assert_eq!(res.cofactor, Some(10079));
         assert!(res.p_plus_1_expression.is_some());
 
+        // Stage 2: p = 10007 -> p + 1 = 10008 = 2^3 * 3^2 * 139
+        let res_s1 = williams_p_plus_1(n, Some(16), Some(16), Some(3), Some(10)).unwrap();
+        assert!(!res_s1.success);
+        let res_s2 = williams_p_plus_1(n, Some(16), Some(200), Some(3), Some(10)).unwrap();
+        assert!(res_s2.success);
+        assert_eq!(res_s2.stage, Some(2));
+        assert_eq!(res_s2.factor, Some(10007));
+        assert_eq!(res_s2.b2, 200);
+        assert!(res_s2.message.contains("139"));
+
         // Even, prime, discriminant, and validation cases
-        let res_even = williams_p_plus_1(42, None, None, None).unwrap();
+        let res_even = williams_p_plus_1(42, None, None, None, None).unwrap();
         assert!(res_even.success);
         assert_eq!(res_even.stage, Some(0));
         assert_eq!(res_even.factor, Some(2));
+        assert_eq!(res_even.b2, 10_000);
 
-        let res_prime = williams_p_plus_1(97, Some(100), None, None).unwrap();
+        let res_prime = williams_p_plus_1(97, Some(100), None, None, None).unwrap();
         assert!(!res_prime.success);
         assert!(res_prime.message.contains("already prime"));
 
-        let res_disc = williams_p_plus_1(55, Some(20), Some(3), Some(1)).unwrap();
+        let res_disc = williams_p_plus_1(55, Some(20), None, Some(3), Some(1)).unwrap();
         assert!(res_disc.success);
         assert_eq!(res_disc.stage, Some(0));
         assert_eq!(res_disc.factor, Some(5));
 
-        assert!(williams_p_plus_1(1, None, None, None).is_err());
-        assert!(williams_p_plus_1(91, None, Some(2), None).is_err());
+        assert!(williams_p_plus_1(1, None, None, None, None).is_err());
+        assert!(williams_p_plus_1(91, None, None, Some(2), None).is_err());
     }
 }

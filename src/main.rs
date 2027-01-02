@@ -604,6 +604,7 @@ struct Pm1Request {
 struct Pp1Request {
     n: Option<i64>,
     b1: Option<u64>,
+    b2: Option<u64>,
     p: Option<i64>,
     seeds: Option<usize>,
 }
@@ -1644,8 +1645,8 @@ async fn handle_pp1(req: Pp1Request) -> Result<Json<math::WilliamsPp1Result>, Ap
         StatusCode::BAD_REQUEST,
         "n is required (integer to factor >= 2)",
     ))?;
-    let (b1, p_seed, max_seeds) = (req.b1, req.p, req.seeds);
-    let res = run_cpu_bound(move || math::williams_p_plus_1(n, b1, p_seed, max_seeds)).await?;
+    let (b1, b2, p_seed, max_seeds) = (req.b1, req.b2, req.p, req.seeds);
+    let res = run_cpu_bound(move || math::williams_p_plus_1(n, b1, b2, p_seed, max_seeds)).await?;
     Ok(Json(res))
 }
 
@@ -4241,6 +4242,18 @@ mod tests {
         assert_eq!(body["success"], true);
         assert_eq!(body["factor"], 10007);
         assert_eq!(body["cofactor"], 10079);
+
+        let (s2_status, s2_body) = json_response(
+            Request::get(format!("/v1/math/pp1?n={n}&b1=16&b2=200&p=3&seeds=10"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(s2_status, StatusCode::OK);
+        assert_eq!(s2_body["success"], true);
+        assert_eq!(s2_body["stage"], 2);
+        assert_eq!(s2_body["factor"], 10007);
+        assert_eq!(s2_body["b2"], 200);
 
         let (post_status, post_body) = json_response(
             Request::post("/v1/math/pp1")
