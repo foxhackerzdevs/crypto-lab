@@ -911,24 +911,23 @@ async fn math_order_post(Json(req): Json<OrderRequest>) -> Result<Json<OrderResp
     handle_order(req)
 }
 
-fn handle_dlog(req: DlogRequest) -> Result<Json<DlogResponse>, ApiError> {
-    let x = math::discrete_log(req.g, req.h, req.p)?;
-    let order = math::multiplicative_order(req.g, req.p)?;
-    Ok(Json(DlogResponse {
-        g: req.g,
-        h: req.h,
-        p: req.p,
-        x,
-        order,
-    }))
+async fn handle_dlog(req: DlogRequest) -> Result<Json<DlogResponse>, ApiError> {
+    let (g, h, p) = (req.g, req.h, req.p);
+    let (x, order) = run_heavy_bound(move || {
+        let x = math::discrete_log(g, h, p)?;
+        let order = math::multiplicative_order(g, p)?;
+        Ok((x, order))
+    })
+    .await?;
+    Ok(Json(DlogResponse { g, h, p, x, order }))
 }
 
 async fn math_dlog_get(Query(req): Query<DlogRequest>) -> Result<Json<DlogResponse>, ApiError> {
-    handle_dlog(req)
+    handle_dlog(req).await
 }
 
 async fn math_dlog_post(Json(req): Json<DlogRequest>) -> Result<Json<DlogResponse>, ApiError> {
-    handle_dlog(req)
+    handle_dlog(req).await
 }
 
 fn handle_mobius(req: MobiusRequest) -> Result<Json<MobiusResponse>, ApiError> {
@@ -1354,8 +1353,9 @@ async fn math_dh_derive_post(
     handle_dh_derive(req)
 }
 
-fn handle_dh_crack(req: DhCrackRequest) -> Result<Json<DhCrackResponse>, ApiError> {
-    let res = math::dh_crack(req.g, req.public_key, req.p)?;
+async fn handle_dh_crack(req: DhCrackRequest) -> Result<Json<DhCrackResponse>, ApiError> {
+    let (g, public_key, p) = (req.g, req.public_key, req.p);
+    let res = run_heavy_bound(move || math::dh_crack(g, public_key, p)).await?;
     Ok(Json(DhCrackResponse {
         g: res.g,
         public_key: res.public_key,
@@ -1367,13 +1367,13 @@ fn handle_dh_crack(req: DhCrackRequest) -> Result<Json<DhCrackResponse>, ApiErro
 async fn math_dh_crack_get(
     Query(req): Query<DhCrackRequest>,
 ) -> Result<Json<DhCrackResponse>, ApiError> {
-    handle_dh_crack(req)
+    handle_dh_crack(req).await
 }
 
 async fn math_dh_crack_post(
     Json(req): Json<DhCrackRequest>,
 ) -> Result<Json<DhCrackResponse>, ApiError> {
-    handle_dh_crack(req)
+    handle_dh_crack(req).await
 }
 
 fn deserialize_u128_flexible<'de, D>(deserializer: D) -> Result<u128, D::Error>
@@ -1536,16 +1536,69 @@ async fn math_perfect_post(
     handle_perfect(req)
 }
 
-fn cpu_math_semaphore() -> &'static tokio::sync::Semaphore {
-    static CPU_MATH_SEMAPHORE: std::sync::OnceLock<tokio::sync::Semaphore> =
+fn cpu_math_semaphore() -> std::sync::Arc<tokio::sync::Semaphore> {
+    static SEMAPHORE: std::sync::OnceLock<std::sync::Arc<tokio::sync::Semaphore>> =
         std::sync::OnceLock::new();
-    CPU_MATH_SEMAPHORE.get_or_init(|| {
-        let permits = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(2)
-            .clamp(2, 8);
-        tokio::sync::Semaphore::new(permits)
+    SEMAPHORE
+        .get_or_init(|| {
+            let permits = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(2)
+                .clamp(2, 8);
+            std::sync::Arc::new(tokio::sync::Semaphore::new(permits))
+        })
+        .clone()
+}
+
+/// Memory-heavy math has its own, much smaller limit. A baby-step giant-step table is about
+/// 136 MiB at the size cap, so with one permit the peak stays near one table however many
+/// requests arrive (the unit file allows 300 MiB).
+const HEAVY_MATH_PERMITS: usize = 1;
+/// How long a heavy request waits for its turn before getting a 503 instead.
+const HEAVY_MATH_MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn heavy_math_semaphore() -> std::sync::Arc<tokio::sync::Semaphore> {
+    static SEMAPHORE: std::sync::OnceLock<std::sync::Arc<tokio::sync::Semaphore>> =
+        std::sync::OnceLock::new();
+    SEMAPHORE
+        .get_or_init(|| std::sync::Arc::new(tokio::sync::Semaphore::new(HEAVY_MATH_PERMITS)))
+        .clone()
+}
+
+/// Run `f` on the blocking pool once `semaphore` grants a permit.
+///
+/// The permit moves into the blocking closure, so it is held until the work has really
+/// finished. If the client disconnects, this future is dropped but the thread keeps running; it
+/// must keep counting against the limit, or abandoned requests would pile up unbounded work.
+async fn run_limited<F, T>(
+    semaphore: std::sync::Arc<tokio::sync::Semaphore>,
+    max_wait: Option<std::time::Duration>,
+    f: F,
+) -> Result<T, ApiError>
+where
+    F: FnOnce() -> Result<T, math::MathError> + Send + 'static,
+    T: Send + 'static,
+{
+    let acquire = semaphore.acquire_owned();
+    let permit = match max_wait {
+        Some(limit) => tokio::time::timeout(limit, acquire).await.map_err(|_| {
+            ApiError(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Server busy with other heavy requests; retry shortly",
+            )
+        })?,
+        None => acquire.await,
+    }
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Worker pool closed"))?;
+
+    let result = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        f()
     })
+    .await
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Worker task failed"))??;
+
+    Ok(result)
 }
 
 async fn run_cpu_bound<F, T>(f: F) -> Result<T, ApiError>
@@ -1553,14 +1606,15 @@ where
     F: FnOnce() -> Result<T, math::MathError> + Send + 'static,
     T: Send + 'static,
 {
-    let _permit = cpu_math_semaphore()
-        .acquire()
-        .await
-        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Worker pool closed"))?;
-    let res = tokio::task::spawn_blocking(f)
-        .await
-        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "Worker task panicked"))??;
-    Ok(res)
+    run_limited(cpu_math_semaphore(), None, f).await
+}
+
+async fn run_heavy_bound<F, T>(f: F) -> Result<T, ApiError>
+where
+    F: FnOnce() -> Result<T, math::MathError> + Send + 'static,
+    T: Send + 'static,
+{
+    run_limited(heavy_math_semaphore(), Some(HEAVY_MATH_MAX_WAIT), f).await
 }
 
 async fn handle_pm1(req: Pm1Request) -> Result<Json<math::PollardPm1Result>, ApiError> {
@@ -4206,5 +4260,112 @@ mod tests {
         )
         .await;
         assert_eq!(bad_status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn discrete_log_endpoints_wait_for_the_heavy_work_limit() {
+        // The test holds the only heavy-work permit, so an endpoint that goes through the limiter
+        // cannot finish until it is released, however quick its math is. One that computed inline
+        // would complete anyway.
+        for uri in [
+            "/v1/math/dlog?g=2&h=3&p=101",
+            "/v1/math/dh/crack?g=5&public_key=8&p=23",
+        ] {
+            let held = heavy_math_semaphore().acquire_owned().await.unwrap();
+            let request = tokio::spawn(json_response(
+                Request::get(uri).body(Body::empty()).unwrap(),
+            ));
+            for _ in 0..100 {
+                tokio::task::yield_now().await;
+            }
+            assert!(!request.is_finished(), "{uri} ignored the heavy-work limit");
+            drop(held);
+            let (status, _) = request.await.unwrap();
+            assert_eq!(status, StatusCode::OK, "{uri}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn memory_heavy_work_runs_one_at_a_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        use std::sync::Arc;
+
+        let running = Arc::new(AtomicUsize::new(0));
+        let most = Arc::new(AtomicUsize::new(0));
+        let tasks: Vec<_> = (0..4)
+            .map(|_| {
+                let (running, most) = (running.clone(), most.clone());
+                tokio::spawn(async move {
+                    run_heavy_bound(move || {
+                        most.fetch_max(running.fetch_add(1, SeqCst) + 1, SeqCst);
+                        std::thread::sleep(std::time::Duration::from_millis(40));
+                        running.fetch_sub(1, SeqCst);
+                        Ok(())
+                    })
+                    .await
+                })
+            })
+            .collect();
+
+        for task in tasks {
+            assert!(task.await.unwrap().is_ok());
+        }
+        assert_eq!(most.load(SeqCst), 1, "two heavy jobs ran at the same time");
+    }
+
+    #[tokio::test]
+    async fn an_abandoned_request_keeps_its_permit_until_the_work_ends() {
+        use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+        use std::sync::Arc;
+
+        // A private semaphore, so other tests cannot affect the timing.
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(1));
+        let first_done = Arc::new(AtomicBool::new(false));
+
+        // Start a job, then drop its future while the work is still running (a client hanging up).
+        let done = first_done.clone();
+        let abandoned = tokio::time::timeout(
+            std::time::Duration::from_millis(30),
+            run_limited(semaphore.clone(), None, move || {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                done.store(true, SeqCst);
+                Ok(())
+            }),
+        )
+        .await;
+        assert!(
+            abandoned.is_err(),
+            "the first job should still have been running"
+        );
+
+        // The next job may only start once the abandoned work has really finished.
+        let done = first_done.clone();
+        let started_after = run_limited(semaphore, None, move || Ok(done.load(SeqCst))).await;
+        assert!(
+            matches!(started_after, Ok(true)),
+            "the permit was released while the abandoned work was still running"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_heavy_request_that_cannot_get_a_turn_is_told_the_server_is_busy() {
+        let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+        let _held = semaphore.clone().acquire_owned().await.unwrap();
+
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            run_limited(
+                semaphore,
+                Some(std::time::Duration::from_millis(50)),
+                || Ok(()),
+            ),
+        )
+        .await
+        .expect("the bounded wait never gave up");
+
+        assert!(matches!(
+            result,
+            Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, _))
+        ));
     }
 }

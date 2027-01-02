@@ -91,7 +91,7 @@ Response:
 {
   "service": "crypto-lab",
   "api": "v1",
-  "version": "0.34.0",
+  "version": "0.34.1",
   "endpoints": [
     "GET /health",
     "GET /v1/info",
@@ -949,12 +949,14 @@ Parameters:
 
 - Request bodies are limited to 64 KiB.
 - Each textual input (`data`, `key`, and `mac`) is limited to 32 KiB.
+- Discrete-log requests (`/v1/math/dlog` and `/v1/math/dh/crack`) build a table of up to about 136 MiB, so they run **one at a time**, off the request threads. Others queue for up to 15 seconds, then receive `503`. This keeps peak memory near one table whatever the request rate, and other endpoints stay responsive.
 - `200 OK`: successful health, hash, generation, verification, or math calculation request.
 - `400 Bad Request`: unsupported algorithm, malformed MAC, invalid query parameters, or mathematical domain error (e.g., $p$ not an odd prime, quadratic non-residue in modular square roots, inconsistent CRT system, zero denominator, or negative scalar $k$).
 - `415 Unsupported Media Type`: operation request does not use `application/json`.
 - `401 Unauthorized`: missing or invalid Basic Auth at Nginx for protected operations.
 - `413 Payload Too Large`: body or textual input exceeds its limit.
 - `404 Not Found`: route does not exist.
+- `503 Service Unavailable`: a discrete-log request waited 15 seconds for its turn; retry shortly.
 
 ## Local development
 
@@ -1013,7 +1015,7 @@ The service is intentionally not a wallet, miner, exchange, payment processor, o
 
 ### Release Verification
 
-The current release is `0.34.0` and includes Williams's $p+1$ factorization (`GET, POST /v1/math/pp1`) alongside Phase 12.3 Zero-JS SVG Research Graph Visualization, Phase 12.2 Research Graph JSON API (`/v1/factordb/graph`), Phase 12.1 Research Graph Path Finder (`/factordb/graph/path`), Research Graph Navigator, Cross-Workspace Research Network, Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
+The current release is `0.34.1` (a stability release: discrete-log requests no longer stall the service or approach the memory limit) and includes Williams's $p+1$ factorization (`GET, POST /v1/math/pp1`) alongside Phase 12.3 Zero-JS SVG Research Graph Visualization, Phase 12.2 Research Graph JSON API (`/v1/factordb/graph`), Phase 12.1 Research Graph Path Finder (`/factordb/graph/path`), Research Graph Navigator, Cross-Workspace Research Network, Research Workbench, Adaptive & Expanded Research Workspaces, Adaptive Difficulty, Personalized Exploration Journeys, Adaptive Learning Tracks, and Contextual Recommendation Scoring:
 
 ```bash
 cargo fmt -- --check
